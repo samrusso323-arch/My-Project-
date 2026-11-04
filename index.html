@@ -105,7 +105,7 @@ summary{cursor:pointer;font:600 13px var(--body);color:var(--muted)}
     <div class="status" id="status" hidden></div>
     <button class="tapplay" id="tapPlay" type="button" hidden>Tap to show camera preview</button>
     <div class="start" id="startBox">
-      <p>Prop your phone so the whole board is in view, as square-on as you can. A spot just below or beside the board works well.</p>
+      <p>Prop your phone so the whole board is in view. Oche finds and calibrates the board by itself. A spot just below or beside the board works well.</p>
       <button class="btn red" id="startBtn" type="button">Start camera</button>
       <p class="note err" id="camErr"></p>
     </div>
@@ -158,12 +158,15 @@ summary{cursor:pointer;font:600 13px var(--body);color:var(--muted)}
       <input type="range" id="sens" min="1" max="10" value="6">
       <label for="tipSel" class="lbl">Dart tip</label>
       <select id="tipSel"><option value="auto">Auto (thin end)</option><option value="low">Lowest point</option><option value="center">Blob centre</option></select>
+      <label for="autoRe" class="lbl">Auto re-calibrate</label>
+      <input type="checkbox" id="autoRe" checked>
       <label for="dbg" class="lbl">Show detection</label>
       <input type="checkbox" id="dbg">
     </div>
     <div class="hist" id="hist"></div>
     <ul class="tips">
-      <li>Keep the phone completely still. If it moves, tap Calibrate again.</li>
+      <li>Oche finds the board by its red and green rings, so the whole board needs to be in view. If it ever gets the board wrong, tap Calibrate, then Calibrate by tapping instead.</li>
+      <li>If the phone gets bumped, Oche re-finds the board on its own between turns.</li>
       <li>Even, steady light helps a lot. Avoid flickering lights and moving shadows.</li>
       <li>Stand clear of the board between throws so the camera sees each dart land.</li>
       <li>After three darts, pull them out. Oche spots the board is clear and moves to the next player. If someone misses the board, tap Add miss.</li>
@@ -206,6 +209,153 @@ function apply(H,x,y){const w=H[6]*x+H[7]*y+H[8];return[(H[0]*x+H[1]*y+H[2])/w,(
 // calibration targets: outer double edge at the centre of 20 (top), 6 (right), 3 (bottom), 11 (left)
 const CAL_BOARD=[[0,-R.do],[R.do,0],[0,R.do],[-R.do,0]];
 const CAL_NAMES=["top of the 20","right edge of the 6","bottom of the 3","left edge of the 11"];
+
+/* ---------- auto-calibration (pure) ---------- */
+// +1 red, -1 green, 0 anything else
+function colourClass(r,g,b){
+  const mx=r>g?(r>b?r:b):(g>b?g:b);
+  if(mx<40)return 0;
+  if(r===mx){const o=g>b?g:b;return r-o>=Math.max(28,.33*r)?1:0}
+  if(g-r>=Math.max(24,.28*g)&&g>=b-25)return -1;
+  return 0;
+}
+function mul3(A,B){const C=new Array(9);for(let i=0;i<3;i++)for(let j=0;j<3;j++)C[i*3+j]=A[i*3]*B[j]+A[i*3+1]*B[3+j]+A[i*3+2]*B[6+j];return C}
+function inv3(m){const[a,b,c,d,e,f,g,h,i]=m;const A=e*i-f*h,B=-(d*i-f*g),C=d*h-e*g;const det=a*A+b*B+c*C;if(!det||!isFinite(det))return null;
+  return[A/det,-(b*i-c*h)/det,(b*f-c*e)/det,B/det,(a*i-c*g)/det,-(a*f-c*d)/det,C/det,-(a*h-b*g)/det,(a*e-b*d)/det]}
+function fitHomography(src,dst){ // least squares src->dst, N>=4
+  if(src.length<4)return null;
+  const norm=P=>{let mx=0,my=0;for(const p of P){mx+=p[0];my+=p[1]}mx/=P.length;my/=P.length;let d=0;for(const p of P)d+=Math.hypot(p[0]-mx,p[1]-my);d=d/P.length||1;const s=Math.SQRT2/d;return[s,0,-s*mx,0,s,-s*my,0,0,1]};
+  const Ts=norm(src),Td=norm(dst);
+  const AtA=Array.from({length:8},()=>new Array(8).fill(0)),Atb=new Array(8).fill(0);
+  const add=(row,rhs)=>{for(let i=0;i<8;i++){Atb[i]+=row[i]*rhs;for(let j=0;j<8;j++)AtA[i][j]+=row[i]*row[j]}};
+  for(let k=0;k<src.length;k++){const[x,y]=apply(Ts,src[k][0],src[k][1]),[u,v]=apply(Td,dst[k][0],dst[k][1]);
+    add([x,y,1,0,0,0,-u*x,-u*y],u);add([0,0,0,x,y,1,-v*x,-v*y],v)}
+  const h=solve(AtA,Atb);if(!h)return null;
+  const Ti=inv3(Td);if(!Ti)return null;const Hm=mul3(mul3(Ti,[...h,1]),Ts);
+  return Hm.map(v=>v/Hm[8]);
+}
+// Finds the board in an RGBA frame. Returns {ok, H: image->board mm (image coords multiplied by `scale`), quality}
+function autoDetect(px,w,h,scale,dbg){
+  scale=scale||1;dbg=dbg||{};
+  const N=w*h,cls=new Int8Array(N);let cnt=0;
+  for(let i=0,j=0;i<N;i++,j+=4){const c=colourClass(px[j],px[j+1],px[j+2]);if(c){cls[i]=c;cnt++}}
+  if(cnt<N*.003)return{ok:false,why:"no-rings"};
+  // keep only coloured patches that touch the opposite colour (board rings alternate red/green; posters, plants etc. don't)
+  {const lab=new Int32Array(N),touch=[0],stack=[];let id=0;
+    const D=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+    for(let s=0;s<N;s++){if(!cls[s]||lab[s])continue;id++;touch.push(0);const c=cls[s];lab[s]=id;stack.push(s);
+      while(stack.length){const i=stack.pop();const x=i%w,y=(i/w)|0;
+        for(const[dx,dy]of D){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=w||ny>=h)continue;const j=ny*w+nx;if(cls[j]===c&&!lab[j]){lab[j]=id;stack.push(j)}}
+        if(touch[id]<3)for(const[dx,dy]of D){for(let d=1;d<=5;d++){const nx=x+dx*d,ny=y+dy*d;if(nx<0||ny<0||nx>=w||ny>=h)break;if(cls[ny*w+nx]===-c){touch[id]++;break}}}}}
+    cnt=0;for(let i=0;i<N;i++){if(cls[i]&&touch[lab[i]]<3)cls[i]=0;else if(cls[i])cnt++}}
+  if(cnt<N*.002)return{ok:false,why:"no-rings"};
+  const at=(x,y)=>{x=Math.round(x);y=Math.round(y);return x<0||y<0||x>=w||y>=h?0:cls[y*w+x]};
+  const median=a=>{const s=Float64Array.from(a).sort();return s.length?s[s.length>>1]:0};
+  // 1. rough centre and size from the coloured pixels
+  const P=[];const stride=Math.max(1,Math.floor(cnt/30000));
+  for(let i=0,k=0;i<N;i++)if(cls[i]&&(k++%stride===0))P.push([i%w,(i/w)|0]);
+  let cx=median(P.map(p=>p[0])),cy=median(P.map(p=>p[1])),R0=Infinity;
+  for(let it=0;it<5;it++){
+    const near=P.filter(p=>Math.hypot(p[0]-cx,p[1]-cy)<R0*1.35);if(near.length<50)return{ok:false,why:"no-rings"};
+    const ds=near.map(p=>Math.hypot(p[0]-cx,p[1]-cy)).sort((a,b)=>a-b);
+    R0=ds[Math.floor(ds.length*.85)];
+    cx=median(near.map(p=>p[0]));cy=median(near.map(p=>p[1]));
+  }
+  dbg.c0=[cx,cy,R0];
+  if(!(R0>12))return{ok:false,why:"too-small"};
+  // 2. outer edge of the double ring along 360 rays
+  const edge=[];
+  for(let a=0;a<360;a++){const ca=Math.cos(a*Math.PI/180),sa=Math.sin(a*Math.PI/180);
+    for(let t=R0*1.6;t>=R0*.45;t-=.5){if(at(cx+ca*t,cy+sa*t)&&at(cx+ca*(t-1),cy+sa*(t-1))){edge.push([cx+ca*t,cy+sa*t]);break}}}
+  if(edge.length<120)return{ok:false,why:"no-ellipse"};
+  // 3. ellipse fits: outer edge of the double ring, then outer edge of the treble ring
+  const fitE=Q=>{const AtA=Array.from({length:5},()=>new Array(5).fill(0)),Atb=new Array(5).fill(0);
+    for(const[x,y]of Q){const X=(x-cx)/R0,Y=(y-cy)/R0,row=[X*X,X*Y,Y*Y,X,Y];for(let i=0;i<5;i++){Atb[i]+=row[i];for(let j=0;j<5;j++)AtA[i][j]+=row[i]*row[j]}}
+    const s=solve(AtA,Atb);if(!s)return null;const[A,B,C,D,E]=s;const det=A*C-B*B/4;if(A<=0||det<=0)return null;
+    const x0=-.5*(C*D-B/2*E)/det,y0=-.5*(-B/2*D+A*E)/det,k=1+A*x0*x0+B*x0*y0+C*y0*y0;if(k<=0)return null;
+    const f=k*R0*R0;return{c:[cx+R0*x0,cy+R0*y0],M:[A/f,B/2/f,C/f],sol:s}};
+  const err=(e,p)=>{const u=p[0]-e.c[0],v=p[1]-e.c[1];return Math.sqrt(Math.max(0,e.M[0]*u*u+2*e.M[1]*u*v+e.M[2]*v*v))-1};
+  const robust=Q=>{if(Q.length<80)return null;let e=fitE(Q);if(!e)return null;
+    for(const tol of[.12,.06,.035]){const inl=Q.filter(p=>Math.abs(err(e,p))<tol);if(inl.length<Math.max(60,Q.length*.3))return null;e=fitE(inl);if(!e)return null}return e};
+  const eig=M=>{const[p,q,s2]=M,tr=(p+s2)/2,df=Math.sqrt(((p-s2)/2)**2+q*q),l1=tr+df,l2=tr-df;if(l2<=0)return null;
+    let vx=q,vy=l1-p;if(Math.hypot(vx,vy)<1e-12){vx=1;vy=0}const vn=Math.hypot(vx,vy);vx/=vn;vy/=vn;const wx=-vy,wy=vx;
+    const a1=1/Math.sqrt(l1),a2=1/Math.sqrt(l2);return{a1,a2,L:[a1*vx*vx+a2*wx*wx,a1*vx*vy+a2*wx*wy,a1*vx*vy+a2*wx*wy,a1*vy*vy+a2*wy*wy]}};
+  const el=robust(edge);if(!el)return{ok:false,why:"no-ellipse"};
+  const E0=eig(el.M);if(!E0)return{ok:false,why:"no-ellipse"};const{a1,a2}=E0,c=el.c;
+  if(a1/a2<.38)return{ok:false,why:"too-steep"};
+  if(a2<20)return{ok:false,why:"too-small"};
+  const tedge=[];
+  for(let a=0;a<360;a++){const ca=Math.cos(a*Math.PI/180),sa=Math.sin(a*Math.PI/180),rho=1/Math.sqrt(el.M[0]*ca*ca+2*el.M[1]*ca*sa+el.M[2]*sa*sa);
+    for(let t=rho*.86;t>=rho*.3;t-=.5){if(at(c[0]+ca*t,c[1]+sa*t)&&at(c[0]+ca*(t-1),c[1]+sa*(t-1))){tedge.push([c[0]+ca*t,c[1]+sa*t]);break}}}
+  const tl=robust(tedge);
+  // 4. bullseye: under perspective, ring centres drift away from it in proportion to radius squared
+  let Bx=c[0],By=c[1];
+  if(tl){const k=(R.to/R.do)**2,dx=(c[0]-tl.c[0])/(1-k),dy=(c[1]-tl.c[1])/(1-k);if(Math.hypot(dx,dy)<.35*a2){Bx=c[0]-dx;By=c[1]-dy}}
+  {const rb=.1*a2;for(let it=0;it<3;it++){let sx=0,sy=0,n=0;
+    for(let y=Math.floor(By-rb);y<=By+rb;y++)for(let x=Math.floor(Bx-rb);x<=Bx+rb;x++)if((x-Bx)**2+(y-By)**2<=rb*rb&&at(x,y)){sx+=x;sy+=y;n++}
+    if(n>=4){Bx=sx/n;By=sy/n}}}
+  // 5. undo perspective: the bull's polar line w.r.t. the outer ellipse is the board's vanishing line
+  const[cA,cB,cC,cD,cE]=el.sol,Cn=[cA,cB/2,cD/2,cB/2,cC,cE/2,cD/2,cE/2,-1],bn=[(Bx-cx)/R0,(By-cy)/R0];
+  const lv=[Cn[0]*bn[0]+Cn[1]*bn[1]+Cn[2],Cn[3]*bn[0]+Cn[4]*bn[1]+Cn[5],Cn[6]*bn[0]+Cn[7]*bn[1]+Cn[8]];
+  if(!(Math.abs(lv[2])>1e-9))return{ok:false,why:"no-ellipse"};
+  const pa=lv[0]/lv[2],pb=lv[1]/lv[2],Pi=[1,0,0,0,1,0,-pa,-pb,1],PiT=[1,0,-pa,0,1,-pb,0,0,1];
+  const Cp=mul3(mul3(PiT,Cn),Pi),wq0=1+pa*bn[0]+pb*bn[1],cp=[bn[0]/wq0,bn[1]/wq0];
+  const kk=-(Cp[0]*cp[0]*cp[0]+2*Cp[1]*cp[0]*cp[1]+Cp[4]*cp[1]*cp[1]+2*Cp[2]*cp[0]+2*Cp[5]*cp[1]+Cp[8]);
+  if(!(kk>0))return{ok:false,why:"no-ellipse"};
+  const E1=eig([Cp[0]/kk,Cp[1]/kk,Cp[4]/kk]);if(!E1)return{ok:false,why:"no-ellipse"};const L=E1.L;
+  const proj=(pc,ps,bx,by)=>{const rx=pc*bx-ps*by,ry=ps*bx+pc*by,X=cp[0]+L[0]*rx+L[1]*ry,Y=cp[1]+L[2]*rx+L[3]*ry,wq=1-pa*X-pb*Y;return[cx+R0*X/wq,cy+R0*Y/wq]};
+  dbg.ell={c,a1,a2,B:[Bx,By],tl:tl&&tl.c};
+  // 6. rotation: match the red/green pattern (20 is red), prefer the upright solution
+  const score=(psi,offs)=>{const pc=Math.cos(psi),ps=Math.sin(psi);let s=0,n=0;
+    for(let i=0;i<20;i++){const e=i%2?-1:1;for(const o of offs){const t=(i*18+o)*Math.PI/180,bx=Math.sin(t),by=-Math.cos(t);
+      for(const[r0,r1]of[[.93,1.02],[.56,.66]]){let v=0;for(let r=r1;r>=r0&&!v;r-=.01){const[ix,iy]=proj(pc,ps,bx*r,by*r);v=at(ix,iy)}s+=v*e;n++}}}return s/n};
+  const coarse=[];for(let d=0;d<360;d++)coarse.push(score(d*Math.PI/180,[-6,-3,0,3,6]));
+  const best=Math.max(...coarse);dbg.best=best;if(best<.3)return{ok:false,why:"no-pattern"};
+  let psiD=null,bestUp=1e9;
+  for(let d=0;d<360;d++){const sc=coarse[d];if(sc<best*.8||sc<coarse[(d+359)%360]||sc<coarse[(d+1)%360])continue;
+    const ps=d*Math.PI/180,u=proj(Math.cos(ps),Math.sin(ps),0,-1);const up=Math.abs(Math.atan2(u[0]-Bx,-(u[1]-By)));
+    if(up<bestUp){bestUp=up;psiD=d}}
+  if(psiD===null)return{ok:false,why:"no-pattern"};
+  let fineBest=-1,psi=psiD*Math.PI/180;
+  for(let d=psiD-1.5;d<=psiD+1.5;d+=.1){const sc=score(d*Math.PI/180,[-7,-5,-3,-1,1,3,5,7]);if(sc>fineBest){fineBest=sc;psi=d*Math.PI/180}}
+  // 7. refine: ring edges along radial rays, plus red/green segment boundaries for rotation; fit a full homography
+  const pc0=Math.cos(psi),ps0=Math.sin(psi);
+  let pred=(bx,by)=>proj(pc0,ps0,bx/R.do,by/R.do),Hm=null;
+  for(let pass=0;pass<4;pass++){
+    const src=[[Bx,By]],dst=[[0,0]];const O=pred(0,0);
+    for(let i=0;i<20;i++){const e=i%2?-1:1;for(const o of[-5,0,5]){const t=(i*18+o)*Math.PI/180,sx=Math.sin(t),sy=-Math.cos(t);
+      for(const[ri,ro]of[[R.di,R.do],[R.ti,R.to]]){
+        const pI=pred(sx*ri,sy*ri),pO=pred(sx*ro,sy*ro);
+        const dI=Math.hypot(pI[0]-O[0],pI[1]-O[1]),dO=Math.hypot(pO[0]-O[0],pO[1]-O[1]);if(dO<3)continue;
+        const ux=(pO[0]-O[0])/dO,uy=(pO[1]-O[1])/dO,wd=Math.max(1,dO-dI);let first=-1,last=-1;
+        for(let tt=dI-wd*.8-2;tt<=dO+wd*.8+2;tt+=.5){if(at(O[0]+ux*tt,O[1]+uy*tt)===e){if(first<0)first=tt;last=tt}}
+        if(first<0||last-first<wd*.35||last-first>wd*2)continue;
+        src.push([O[0]+ux*(first-.25),O[1]+uy*(first-.25)]);dst.push([sx*ri,sy*ri]);
+        src.push([O[0]+ux*(last+.25),O[1]+uy*(last+.25)]);dst.push([sx*ro,sy*ro]);
+      }}}
+    if(pass>0)for(let i=0;i<20;i++){const e=i%2?-1:1,b=i*18+9;
+      for(const rm of[(R.di+R.do)/2,(R.ti+R.to)/2]){let lastA=null,firstB=null;
+        for(let a=b-5;a<=b+5&&firstB===null;a+=.05){const t=a*Math.PI/180,[ix,iy]=pred(rm*Math.sin(t),-rm*Math.cos(t)),v=at(ix,iy);
+          if(v===e)lastA=a;else if(v===-e&&lastA!==null)firstB=a}
+        if(lastA===null||firstB===null||firstB-lastA>2.5)continue;
+        const af=(lastA+firstB)/2*Math.PI/180,bb=b*Math.PI/180;
+        for(let rep=0;rep<8;rep++){src.push(pred(rm*Math.sin(af),-rm*Math.cos(af)));dst.push([rm*Math.sin(bb),-rm*Math.cos(bb)])}}}
+    if(src.length<30)return{ok:false,why:"no-edges"};
+    let S2=src,D2=dst;
+    for(let r=0;r<3;r++){Hm=fitHomography(S2,D2);if(!Hm)return{ok:false,why:"fit"};
+      const res=S2.map((s,k)=>{const b=apply(Hm,s[0],s[1]);return Math.hypot(b[0]-D2[k][0],b[1]-D2[k][1])});
+      const lim=Math.max(2.5,3*median(res));const keep=res.map(v=>v<=lim);
+      if(keep.every(Boolean))break;S2=S2.filter((_,k)=>keep[k]);D2=D2.filter((_,k)=>keep[k]);if(S2.length<24)return{ok:false,why:"fit"}}
+    const Hi=inv3(Hm);if(!Hi)return{ok:false,why:"fit"};pred=(bx,by)=>apply(Hi,bx,by);
+  }
+  // 8. check the colour pattern through the final fit
+  let good=0,tot=0;
+  for(let i=0;i<20;i++){const e=i%2?-1:1;for(const o of[-5,0,5]){const t=(i*18+o)*Math.PI/180;
+    for(const r of[(R.di+R.do)/2,(R.ti+R.to)/2]){const[ix,iy]=pred(Math.sin(t)*r,-Math.cos(t)*r);tot++;if(at(ix,iy)===e)good++}}}
+  const quality=good/tot;if(quality<.6)return{ok:false,why:"no-match",quality};
+  const Sc=[1/scale,0,-.5,0,1/scale,-.5,0,0,1]; // video coords -> detection pixel coords
+  return{ok:true,H:mul3(Hm,Sc),quality};
+}
 
 /* ---------- game state ---------- */
 const $=s=>document.querySelector(s);
@@ -305,7 +455,7 @@ $("#nSel").onchange=e=>{const n=+e.target.value;while(S.players.length<n)S.playe
 
 /* ---------- camera + vision ---------- */
 const vid=$("#vid"),ov=$("#ov"),octx=ov.getContext("2d");
-const PW=240; let PH=180; // processing size
+const PW=360; let PH=270; // processing size
 const pc=document.createElement("canvas"),pctx=pc.getContext("2d",{willReadFrequently:true});
 let running=false,calPts=null,H=null,Hinv=null,mask=null,maskCount=0;
 let ref=null,prev=null,lastMotion=0,evaluated=true,pending=false,lastBlob=null,dbgMask=null;
@@ -346,10 +496,7 @@ async function startCam(deviceId){
     $("#camInfo").textContent=`${tr.label||"Camera"} · ${vid.videoWidth}×${vid.videoHeight}. Pick "Ultra Wide" if the board doesn't fit.`;
     $("#camBar").hidden=false;
     setTimeout(sizeOverlay,50);
-    if(!deviceId&&S.cal&&S.cal.vw===vid.videoWidth&&S.cal.vh===vid.videoHeight){
-      framing=false;$("#frameDone").textContent="Re-frame & calibrate";setCal(S.cal.pts);
-      note("Using your last calibration. If the phone moved, tap Re-frame & calibrate.")}
-    else beginFraming();
+    beginFraming();
     if(!loopOn){loopOn=true;requestAnimationFrame(loop)}
     // iPhone sometimes shows a black preview until the video is re-attached
     setTimeout(()=>{if(running&&vid.paused)playVid()},800);
@@ -361,12 +508,50 @@ async function startCam(deviceId){
   }
 }
 function beginFraming(){
-  framing=true;calMode=false;H=null;Hinv=null;
-  $("#frameDone").textContent="Board's in the circle → Calibrate";
-  setStatus("Move the phone until the whole board sits inside the circle");
-  note("Framing: line the board up in the preview, then tap Calibrate.");drawOverlay();
+  framing=true;calMode=false;H=null;Hinv=null;cand=null;candHinv=null;
+  $("#frameDone").textContent="Calibrate by tapping instead";
+  setStatus("Looking for the board… get the whole board in view");
+  note("Finding the board automatically. Keep the phone still.");drawOverlay();
+  stopAuto();searchStart=performance.now();autoTimer=setInterval(autoStep,600);
 }
-$("#frameDone").onclick=()=>{if(framing){framing=false;beginCal()}else beginFraming()};
+$("#frameDone").onclick=()=>{if(framing){stopAuto();framing=false;beginCal()}else beginFraming()};
+
+/* ---------- auto-calibration (camera) ---------- */
+const dc=document.createElement("canvas"),dctx=dc.getContext("2d",{willReadFrequently:true});
+let autoTimer=null,cand=null,candHinv=null,searchStart=0,lastAutoCheck=0,autoBusy=false;
+function stopAuto(){if(autoTimer)clearInterval(autoTimer);autoTimer=null}
+function detectNow(){
+  if(!vid.videoWidth)return{ok:false};
+  const DW=Math.min(640,vid.videoWidth),DH=Math.round(DW*vid.videoHeight/vid.videoWidth);
+  dc.width=DW;dc.height=DH;dctx.drawImage(vid,0,0,DW,DH);
+  try{return autoDetect(dctx.getImageData(0,0,DW,DH).data,DW,DH,vid.videoWidth/DW)}catch(e){return{ok:false,why:"error"}}
+}
+function calPtsFrom(Hm){const Hi=inv3(Hm);return Hi?CAL_BOARD.map(p=>apply(Hi,p[0],p[1])):null}
+function calShift(a,b){const r=Math.hypot(a[0][0]-a[2][0],a[0][1]-a[2][1])/2||1;let m=0;for(let i=0;i<4;i++)m=Math.max(m,Math.hypot(a[i][0]-b[i][0],a[i][1]-b[i][1]));return m/r}
+function autoStep(){
+  if(!framing||!running||vid.paused||autoBusy)return;autoBusy=true;
+  const r=detectNow(),t=performance.now()-searchStart;autoBusy=false;
+  if(!r.ok){cand=null;candHinv=null;
+    setStatus(t>9000?"Can't find the board yet. Check the whole board is in view and well lit, or tap Calibrate by tapping instead.":"Looking for the board… get the whole board in view");
+    drawOverlay();return}
+  const pts=calPtsFrom(r.H);if(!pts)return;candHinv=inv3(r.H);
+  if(cand&&calShift(cand,pts)<.015){lockCal(pts,"Board found. Calibrated automatically.");return}
+  cand=pts;setStatus("Board found. Hold still…");drawOverlay();
+}
+function lockCal(pts,msg){
+  stopAuto();framing=false;calMode=false;cand=null;candHinv=null;
+  setCal(pts);S.cal={pts,vw:vid.videoWidth,vh:vid.videoHeight};save();
+  setStatus("");$("#frameDone").textContent="Re-calibrate";if(msg){toast(msg);beep(660)}
+  note(S.turn.length?"Calibrated.":`Watching for ${S.players[S.cur].name}'s first dart…`);
+  lastAutoCheck=performance.now();
+}
+// re-check the board's position; returns true if the calibration was updated
+function driftCheck(force){
+  lastAutoCheck=performance.now();const r=detectNow();if(!r.ok)return false;
+  const pts=calPtsFrom(r.H);if(!pts||!calPts)return false;const sh=calShift(calPts,pts);
+  if(sh>(force?.008:.012)&&sh<.6){lockCal(pts,"Phone moved. Re-calibrated automatically.");return true}
+  return false;
+}
 function sizeOverlay(){const r=vid.getBoundingClientRect();const dpr=window.devicePixelRatio||1;ov.width=Math.round(r.width*dpr);ov.height=Math.round(r.height*dpr);drawOverlay()}
 window.addEventListener("resize",sizeOverlay);
 try{new ResizeObserver(()=>sizeOverlay()).observe(vid)}catch(e){}
@@ -375,13 +560,13 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden&&running){
 // calibration
 let calMode=false;
 $("#calBtn").onclick=()=>{if(!running){startCam();return}beginFraming()};
-function beginCal(){framing=false;calMode=true;calPts=[];H=null;setStatus("Tap the outer wire at the "+CAL_NAMES[0]);drawOverlay()}
+function beginCal(){stopAuto();framing=false;calMode=true;calPts=[];H=null;setStatus("Tap the outer wire at the "+CAL_NAMES[0]);drawOverlay()}
 ov.addEventListener("pointerdown",e=>{
   if(!calMode)return;const r=ov.getBoundingClientRect();
   const x=(e.clientX-r.left)/r.width*vid.videoWidth,y=(e.clientY-r.top)/r.height*vid.videoHeight;
   calPts.push([x,y]);
   if(calPts.length<4){setStatus("Now tap the outer wire at the "+CAL_NAMES[calPts.length]);drawOverlay();return}
-  calMode=false;setCal(calPts);S.cal={pts:calPts,vw:vid.videoWidth,vh:vid.videoHeight};$("#frameDone").textContent="Re-frame & calibrate";save();
+  calMode=false;setCal(calPts);S.cal={pts:calPts,vw:vid.videoWidth,vh:vid.videoHeight};$("#frameDone").textContent="Re-calibrate";save();lastAutoCheck=performance.now();
   setStatus("");toast("Calibrated. Check the outline lines up with your board.");
   note(`Watching for ${S.players[S.cur].name}'s first dart…`);
 });
@@ -394,18 +579,21 @@ function setCal(pts){
   ref=null;captureRef();drawOverlay();
 }
 
-function grab(){pctx.drawImage(vid,0,0,PW,PH);const d=pctx.getImageData(0,0,PW,PH).data;const g=new Uint8Array(PW*PH);
-  for(let i=0,j=0;i<g.length;i++,j+=4)g[i]=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8;
-  // light 3x3 box blur to calm sensor noise
-  const o=new Uint8Array(g.length);
-  for(let y=1;y<PH-1;y++)for(let x=1;x<PW-1;x++){const i=y*PW+x;o[i]=(g[i-PW-1]+g[i-PW]+g[i-PW+1]+g[i-1]+g[i]+g[i+1]+g[i+PW-1]+g[i+PW]+g[i+PW+1])/9|0}
+function grab(){pctx.drawImage(vid,0,0,PW,PH);const d=pctx.getImageData(0,0,PW,PH).data;const n=PW*PH,o=new Uint8Array(n*3);
+  // colour frame (r,g,b planes) with a light 3x3 blur to calm sensor noise
+  for(let ch=0;ch<3;ch++){const off=ch*n;
+    for(let y=1;y<PH-1;y++)for(let x=1;x<PW-1;x++){const i=y*PW+x;let s=0;
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)s+=d[((i+dy*PW+dx)<<2)+ch];o[off+i]=s/9|0}}
   return o}
 function captureRef(){if(!running)return;ref=grab();prev=ref;evaluated=true;lastBlob=null}
 
-function diffMask(a,b,thr){ // returns mask of changed pixels in board area, compensating global brightness
-  let sa=0,sb=0;for(let i=0;i<a.length;i++)if(mask[i]){sa+=a[i];sb+=b[i]}
-  const off=maskCount?(sb-sa)/maskCount:0;const m=new Uint8Array(a.length);let c=0;
-  for(let i=0;i<a.length;i++)if(mask[i]&&Math.abs(b[i]-a[i]-off)>thr){m[i]=1;c++}
+function diffMask(a,b,thr){ // changed pixels in the board area, in colour, compensating overall brightness per channel
+  const n=PW*PH,off=[0,0,0];
+  for(let ch=0;ch<3;ch++){let sa=0,sb=0;const o=ch*n;for(let i=0;i<n;i++)if(mask[i]){sa+=a[o+i];sb+=b[o+i]}off[ch]=maskCount?(sb-sa)/maskCount:0}
+  const m=new Uint8Array(n);let c=0;
+  for(let i=0;i<n;i++){if(!mask[i])continue;
+    const d=Math.max(Math.abs(b[i]-a[i]-off[0]),Math.abs(b[n+i]-a[n+i]-off[1]),Math.abs(b[2*n+i]-a[2*n+i]-off[2]));
+    if(d>thr){m[i]=1;c++}}
   return[m,c];
 }
 function components(m){
@@ -415,6 +603,17 @@ function components(m){
       for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=PW||ny>=PH)continue;const j=ny*PW+nx;if(m[j]&&!lab[j]){lab[j]=id;st.push(j)}}}
     comps.push(px)}
   return comps.sort((a,b)=>b.length-a.length);
+}
+// merge blobs that belong to one dart (barrel and flight often show up separately)
+function groupDarts(comps){
+  const rad=calPts?Math.hypot(calPts[0][0]-calPts[2][0],calPts[0][1]-calPts[2][1])/2*PW/vid.videoWidth:PW/3;
+  const gap=Math.max(3,rad*.09);
+  const bb=comps.map(px=>{let x0=1e9,y0=1e9,x1=-1,y1=-1;for(const i of px){const x=i%PW,y=(i/PW)|0;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}return[x0,y0,x1,y1]});
+  const par=comps.map((_,i)=>i),f=i=>par[i]===i?i:(par[i]=f(par[i]));
+  for(let i=0;i<comps.length;i++)for(let j=i+1;j<comps.length;j++){const a=bb[i],b=bb[j];
+    const dx=Math.max(0,a[0]-b[2],b[0]-a[2]),dy=Math.max(0,a[1]-b[3],b[1]-a[3]);if(Math.hypot(dx,dy)<=gap)par[f(i)]=f(j)}
+  const g=new Map();comps.forEach((px,i)=>{const r=f(i);if(!g.has(r))g.set(r,[]);g.get(r).push(...px)});
+  return[...g.values()].sort((a,b)=>b.length-a.length);
 }
 function tipOf(px){
   let mx=0,my=0;for(const i of px){mx+=i%PW;my+=(i/PW)|0}mx/=px.length;my/=px.length;
@@ -447,14 +646,15 @@ function loop(t){
   const[,moved]=diffMask(prev,cur,thr);prev=cur;
   const now=performance.now();
   if(moved>Math.max(3,maskCount*.0015)){lastMotion=now;evaluated=false;return}
+  if(evaluated&&$("#autoRe").checked&&!S.turn.length&&now-lastMotion>2500&&now-lastAutoCheck>10000){driftCheck(false);return}
   if(evaluated||now-lastMotion<380)return;
   evaluated=true;
   const[m,c]=diffMask(ref,cur,thr);dbgMask=m;
   if(c<minPx){drawOverlay();return}
   // Turn finished? Any settled change now means the darts were pulled.
+  if(c>maskCount*.3){if(driftCheck(true))return;setStatus("Board view changed a lot. Tap Board clear when it's settled.");setTimeout(()=>setStatus(""),2500);return}
   if(S.turn.length>=3||turnState()!=="ok"){confirmTurn();ref=cur;beep(520);drawOverlay();return}
-  if(c>maskCount*.3){setStatus("Board view changed a lot. Tap Board clear when it's settled.");setTimeout(()=>setStatus(""),2500);return}
-  const comps=components(m).filter(p=>p.length>=minPx);
+  const comps=groupDarts(components(m).filter(p=>p.length>=3)).filter(p=>p.length>=minPx);
   if(!comps.length){ref=cur;drawOverlay();return}
   const room=3-S.turn.length;
   for(const px of comps.slice(0,room)){
@@ -471,6 +671,7 @@ function drawOverlay(){
   const k=W/vid.videoWidth,kk=Hh/vid.videoHeight;const P=(x,y)=>{const[u,v]=apply(Hinv,x,y);return[u*k,v*kk]};
   const dpr=window.devicePixelRatio||1;
   if($("#dbg").checked&&dbgMask){octx.fillStyle="rgba(231,180,76,.55)";const cw=W/PW,ch=Hh/PH;for(let i=0;i<dbgMask.length;i++)if(dbgMask[i])octx.fillRect((i%PW)*cw,((i/PW)|0)*ch,cw+.5,ch+.5)}
+  if(framing&&candHinv){drawBoard(candHinv,k,kk,dpr,"rgba(47,158,91,.95)",2);return}
   if(framing){
     const cx=W/2,cy=Hh/2,r=Math.min(W,Hh)*.44;
     octx.fillStyle="rgba(0,0,0,.35)";octx.beginPath();octx.rect(0,0,W,Hh);octx.arc(cx,cy,r,0,Math.PI*2,true);octx.fill("evenodd");
@@ -482,15 +683,19 @@ function drawOverlay(){
     octx.fillStyle="#e7b44c";for(const[x,y]of calPts){octx.beginPath();octx.arc(x*k,y*kk,7*dpr,0,7);octx.fill()}
     return}
   if(!Hinv)return;
-  octx.lineWidth=1.2*dpr;octx.strokeStyle="rgba(239,230,210,.55)";
-  for(const r of[R.bi,R.bo,R.ti,R.to,R.di,R.do]){octx.beginPath();for(let a=0;a<=64;a++){const th=a/64*Math.PI*2;const[u,v]=P(r*Math.sin(th),-r*Math.cos(th));a?octx.lineTo(u,v):octx.moveTo(u,v)}octx.stroke()}
-  for(let s=0;s<20;s++){const th=(s*18+9)*Math.PI/180;const[a1,b1]=P(R.bo*Math.sin(th),-R.bo*Math.cos(th));const[a2,b2]=P(R.do*Math.sin(th),-R.do*Math.cos(th));octx.beginPath();octx.moveTo(a1,b1);octx.lineTo(a2,b2);octx.stroke()}
-  octx.font=`700 ${12*dpr}px "IBM Plex Sans",system-ui`;octx.fillStyle="rgba(239,230,210,.85)";octx.textAlign="center";octx.textBaseline="middle";
-  ORDER.forEach((n,i)=>{const th=i*18*Math.PI/180;const[u,v]=P(190*Math.sin(th),-190*Math.cos(th));octx.fillText(n,u,v)});
+  drawBoard(Hinv,k,kk,dpr,"rgba(239,230,210,.55)",1.2);
   S.turn.forEach((d,i)=>{if(!d.pt)return;const x=d.pt[0]*k,y=d.pt[1]*kk;
     octx.fillStyle=d.m===3?"#d2352b":d.m===2?"#2f9e5b":d.n===25?"#e7b44c":"#efe6d2";
     octx.strokeStyle="#000";octx.lineWidth=2*dpr;octx.beginPath();octx.arc(x,y,6*dpr,0,7);octx.fill();octx.stroke();
     octx.fillStyle="#fff";octx.font=`800 ${15*dpr}px "Big Shoulders Display",Impact,sans-serif`;octx.strokeText(lab(d),x,y-15*dpr);octx.fillText(lab(d),x,y-15*dpr)});
+}
+function drawBoard(Hi,k,kk,dpr,col,lw){
+  const P=(x,y)=>{const[u,v]=apply(Hi,x,y);return[u*k,v*kk]};
+  octx.lineWidth=lw*dpr;octx.strokeStyle=col;
+  for(const r of[R.bi,R.bo,R.ti,R.to,R.di,R.do]){octx.beginPath();for(let a=0;a<=72;a++){const th=a/72*Math.PI*2;const[u,v]=P(r*Math.sin(th),-r*Math.cos(th));a?octx.lineTo(u,v):octx.moveTo(u,v)}octx.stroke()}
+  for(let s=0;s<20;s++){const th=(s*18+9)*Math.PI/180;const[a1,b1]=P(R.bo*Math.sin(th),-R.bo*Math.cos(th));const[a2,b2]=P(R.do*Math.sin(th),-R.do*Math.cos(th));octx.beginPath();octx.moveTo(a1,b1);octx.lineTo(a2,b2);octx.stroke()}
+  octx.font=`700 ${12*dpr}px "IBM Plex Sans",system-ui`;octx.fillStyle="rgba(239,230,210,.9)";octx.textAlign="center";octx.textBaseline="middle";
+  ORDER.forEach((n,i)=>{const th=i*18*Math.PI/180;const[u,v]=P(190*Math.sin(th),-190*Math.cos(th));octx.fillText(n,u,v)});
 }
 $("#dbg").onchange=drawOverlay;
 

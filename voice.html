@@ -115,6 +115,8 @@ h1{margin:0;font:800 26px/1 var(--display);letter-spacing:.03em;text-transform:u
 .micbtn svg{width:38px;height:38px}
 .micbtn.on{background:var(--green)}
 .micbtn.tap{background:var(--gold)}
+.lvl{display:block;height:6px;border-radius:3px;background:var(--panel2);overflow:hidden}
+.lvl i{display:block;height:100%;width:0;background:var(--green);transition:width .08s linear}
 @media (prefers-reduced-motion:no-preference){.micbtn.beat svg{animation:beat .35s ease-out}@keyframes beat{50%{transform:scale(1.25)}}}
 @media (prefers-reduced-motion:no-preference){.micbtn.on{animation:ring 1.4s ease-out infinite}@keyframes ring{0%{box-shadow:0 0 0 0 rgba(47,158,91,.6)}100%{box-shadow:0 0 0 22px rgba(47,158,91,0)}}}
 .heard{display:flex;flex-direction:column;gap:4px}
@@ -133,6 +135,7 @@ h1{margin:0;font:800 26px/1 var(--display);letter-spacing:.03em;text-transform:u
     <b id="micState">Mic off. Tap to start listening</b>
     <span class="said" id="said">Say all three darts after you throw, like "20, 20, 20" or "treble 20, double 16"</span>
     <span class="res" id="res"></span>
+    <span class="lvl" aria-hidden="true"><i id="lvl"></i></span>
   </div>
 </section>
 
@@ -210,7 +213,9 @@ summary{cursor:pointer;font:600 15px var(--body)}
     <select id="bigSel"><option value="">Choose…</option><option value="1001">1001</option></select>
     <label class="lbl" for="callOn">Caller voice (can confuse the mic)</label>
     <input type="checkbox" id="callOn" checked>
-    <label class="lbl" for="gapSel">Wait after you stop talking</label>
+    <label class="lbl" for="engSel">Listener</label>
+    <select id="engSel"><option value="builtin">Built-in darts listener (recommended)</option><option value="dictation">iPhone dictation (backup)</option></select>
+    <label class="lbl" for="gapSel">Wait after you stop talking (iPhone dictation)</label>
     <select id="gapSel"><option value="800">Short (0.8 s)</option><option value="1200">Normal (1.2 s)</option><option value="1800">Long (1.8 s)</option></select>
     <label class="lbl" for="langSel">Accent to listen for</label>
     <select id="langSel"><option value="en-AU">Australian English</option><option value="en-GB">British English</option><option value="en-US">American English</option><option value="en-NZ">New Zealand English</option><option value="en-IE">Irish English</option></select>
@@ -483,13 +488,14 @@ function undo(){
   G=JSON.parse(undoStack.pop());OUTMODE=G.out;$("#winBox").hidden=true;winOpen=false;save();render();result("Undone.","ok");
 }
 function newGame(){
-  G.players=G.players.map((p,i)=>newPlayer(p.name||`Player ${i+1}`,G.start));G.cur=0;G.starter=0;G.log=[];G.turn=[];undoStack=[];OUTMODE=G.out;
+  G.players=G.players.map((p,i)=>newPlayer(p.name||`Player ${i+1}`,G.start));G.cur=0;G.starter=0;G.log=[];G.turn=[];OUTMODE=G.out;
   $("#winBox").hidden=true;winOpen=false;$("#confirmBar").hidden=true;save();render();
   result(`New game of ${G.start}. ${G.players[0].name} to throw.`,"ok");
 }
 // anything that starts a new game asks first once darts have been thrown
 let pending=null;
-function askNew(text,fn){if(!gameStarted()){fn();newGame();return}pending=fn;$("#confirmText").textContent=text;$("#confirmBar").hidden=false;$("#confirmBar").scrollIntoView({block:"nearest"})}
+function askNew(text,fn){const had=gameStarted();if(had)snap();fn();newGame();
+  if(had)result(`New game of ${G.start} started. Say "undo" or tap Undo to get the last game back.`,"ok")}
 $("#confirmYes").onclick=()=>{const f=pending;pending=null;if(f)f();newGame()};
 $("#confirmNo").onclick=()=>{pending=null;$("#confirmBar").hidden=true;syncControls()};
 
@@ -604,8 +610,7 @@ setInterval(()=>{
   else if(live&&!quiet&&!speaking&&Date.now()-sessionAt>45000&&Date.now()-lastHeard>4000&&autoRestartOK)freshSession();
   if(failCount>4&&!live){tapNeeded=true;micUI()}},3000);
 // any tap on the page is a chance the iPhone always allows: restart a mic that is off or has gone quiet
-document.addEventListener("pointerdown",e=>{if(!want||e.target.closest("#micBtn"))return;
-  if(!live||Date.now()-lastHeard>15000){inGesture=true;tapNeeded=false;failCount=0;freshSession();inGesture=false}},true);
+
 async function keepAwake(){try{if("wakeLock" in navigator&&!wake){wake=await navigator.wakeLock.request("screen");wake.addEventListener("release",()=>{wake=null})}}catch(e){}}
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&want){keepAwake();if(!live)micStart()}});
 $("#micBtn").onclick=()=>{
@@ -613,6 +618,101 @@ $("#micBtn").onclick=()=>{
   want=true;tapNeeded=false;failCount=0;inGesture=true;freshSession();inGesture=false;keepAwake();micUI();
   result("Listening. Say your darts after each throw, like \"60, 40, 19\".","ok");
 };
+
+/* ---------- built-in darts listener ----------
+   A small speech engine that runs on the phone (Vosk, offline). The microphone stream stays open the
+   whole game; the engine only knows darts words, so noise can't turn into numbers. The 41 MB model
+   downloads once and is kept on the phone. If it can't run, the app falls back to iPhone dictation. */
+const ENGINE=window.__OCHE_ENGINE||{
+  js:["https://cdn.jsdelivr.net/npm/vosk-browser@0.0.8/dist/vosk.js","https://raw.githack.com/samrusso323-arch/My-Project-/gh-pages/vendor/vosk.js"],
+  model:["https://ccoreilly.github.io/vosk-browser/models/vosk-model-small-en-us-0.15.tar.gz","https://raw.githubusercontent.com/samrusso323-arch/My-Project-/gh-pages/vendor/vosk-model-small-en-us-0.15.tar.gz"]};
+const VOCAB="zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty treble triple double single bull bullseye outer miss missed undo next leg player new game bust tops top no score oops".split(" ");
+const eng={state:"idle",model:null,rec:null,ctx:null,stream:null,node:null,on:false,loadP:null,pct:0,lvlAt:0};
+const useEngine=()=>(P.engine||"builtin")==="builtin"&&eng.state!=="failed";
+function loadScript(src){return new Promise((ok,no)=>{const t=document.createElement("script");t.src=src;t.async=true;t.onload=ok;t.onerror=no;document.head.appendChild(t)})}
+async function modelBlob(){
+  const KEY="https://oche.local/vosk-model-small-en-us-0.15";
+  try{const c=await caches.open("oche-v1"),hit=await c.match(KEY);if(hit){eng.pct=100;return await hit.blob()}}catch(e){}
+  for(const url of ENGINE.model){
+    try{const res=await fetch(url);if(!res.ok)throw new Error(res.status);
+      const total=+res.headers.get("content-length")||41184862,rd=res.body.getReader(),parts=[];let got=0;
+      for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;eng.pct=Math.min(99,Math.round(got/total*100));engUI()}
+      const blob=new Blob(parts,{type:"application/gzip"});
+      try{const c=await caches.open("oche-v1");await c.put(KEY,new Response(blob))}catch(e){}
+      eng.pct=100;return blob}catch(e){}
+  }
+  throw new Error("model download failed");
+}
+function engineLoad(){
+  if(eng.loadP)return eng.loadP;
+  eng.state="loading";engUI();
+  eng.loadP=(async()=>{
+    if(!window.Vosk){for(const src of ENGINE.js){try{await loadScript(src);if(window.Vosk)break}catch(e){}}}
+    if(!window.Vosk)throw new Error("engine script failed");
+    const url=URL.createObjectURL(await modelBlob());
+    eng.model=await Vosk.createModel(url,-1);
+    eng.state="ready";engUI();return eng.model;
+  })().catch(e=>{eng.state="failed";eng.loadP=null;engUI();
+    result("The built-in listener couldn't load, so the app is using iPhone dictation instead.","err");throw e});
+  return eng.loadP;
+}
+function onEngineText(t){
+  const text=String(t||"").replace(/\[unk\]/g," ").replace(/\s+/g," ").trim();
+  if(!text||speaking)return;
+  beat();handle([text],text);
+}
+async function engineStart(){
+  // everything that needs the tap happens first, before any waiting
+  const AC=window.AudioContext||window.webkitAudioContext;
+  if(!eng.ctx)eng.ctx=new AC();
+  const resumed=eng.ctx.resume().catch(()=>{});
+  eng.on=true;engUI();keepAwake();
+  try{if(!eng.stream)eng.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}})}
+  catch(e){eng.on=false;engUI();result("The microphone is blocked. Allow it for Safari (aA menu → Website Settings → Microphone), then tap the mic.","err");return}
+  await resumed;
+  let model;try{model=await engineLoad()}catch(e){eng.on=false;dictationFallback();return}
+  if(!eng.rec){
+    eng.rec=new model.KaldiRecognizer(eng.ctx.sampleRate,JSON.stringify([...VOCAB,"[unk]"]));
+    eng.rec.on("result",m=>onEngineText(m.result&&m.result.text));
+    eng.rec.on("partialresult",m=>{const t=(m.result&&m.result.partial||"").replace(/\[unk\]/g,"").trim();if(t&&!speaking)$("#said").textContent=`Hearing: "${t}"`});
+  }
+  if(!eng.node){
+    const src=eng.ctx.createMediaStreamSource(eng.stream),node=eng.ctx.createScriptProcessor(4096,1,1);
+    node.onaudioprocess=e=>{
+      const buf=e.inputBuffer;
+      if(eng.on&&!speaking){try{eng.rec.acceptWaveform(buf)}catch(_){}}
+      const now=performance.now();if(now-eng.lvlAt>90){eng.lvlAt=now;const d=buf.getChannelData(0);let s=0;for(let i=0;i<d.length;i+=8)s+=d[i]*d[i];
+        const lv=eng.on?Math.min(1,Math.sqrt(s/(d.length/8))*7):0;$("#lvl").style.width=(lv*100).toFixed(0)+"%"}};
+    src.connect(node);node.connect(eng.ctx.destination);eng.node=node;
+  }
+  engUI();result("Listening. Just say your darts, like \"twenty, twenty, twenty\".","ok");
+}
+function engineStop(){eng.on=false;$("#lvl").style.width="0";engUI();result("Mic off. Tap it to start listening again.","ok")}
+function engUI(){
+  if(!useEngine()){micUI();return}
+  const b=$("#micBtn"),ctxOk=!eng.ctx||eng.ctx.state==="running";
+  b.classList.toggle("on",eng.on&&eng.state==="ready"&&ctxOk);b.classList.toggle("tap",eng.on&&!ctxOk);
+  $("#micState").textContent=!eng.on?(eng.state==="loading"?`Getting the listener ready… ${eng.pct}%`:"Mic off. Tap to start listening")
+    :eng.state==="loading"?`Getting the listener ready… ${eng.pct}% (first time only)`
+    :!ctxOk?"Tap the mic to keep listening":"Listening. Just say your darts";
+}
+function dictationFallback(){P.engine="dictation";$("#engSel").value="dictation";save();want=true;tapNeeded=false;failCount=0;inGesture=true;freshSession();inGesture=false;micUI()}
+// iPhone pauses audio for calls, Siri or the lock screen: pick up again on return or on any tap
+const wakeAudio=()=>{if(useEngine()&&eng.on&&eng.ctx&&eng.ctx.state!=="running"){eng.ctx.resume().then(engUI).catch(()=>{})}};
+document.addEventListener("pointerdown",wakeAudio,true);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){wakeAudio();keepAwake()}});
+setInterval(()=>{if(useEngine())engUI()},1500);
+const dictationClick=$("#micBtn").onclick;
+$("#micBtn").onclick=()=>{
+  if(!useEngine())return dictationClick();
+  if(eng.on&&eng.ctx&&eng.ctx.state!=="running"){wakeAudio();return}
+  if(eng.on)engineStop();else engineStart();
+};
+$("#engSel").value=P.engine||"builtin";
+$("#engSel").onchange=e=>{P.engine=e.target.value;save();
+  if(P.engine==="dictation"){if(eng.on)engineStop();micUI()}else{want=false;sessionId++;try{rec&&rec.abort()}catch(_){}live=false;engineLoad().catch(()=>{});engUI()}};
+// fetch the listener in the background straight away, so it's ready by the first tap
+setTimeout(()=>{if(useEngine())engineLoad().catch(()=>{})},400);
 
 /* ---------- dart pad ---------- */
 let mult=1;
@@ -684,7 +784,7 @@ function renderCalc(){
   out.innerHTML=rs.map((r,i)=>`<div><div class="lbl" style="margin-bottom:4px">${i?"Or":"Best"}</div><div class="obroute">${r.map(bigChip).join('<span class="obarrow" aria-hidden="true">→</span>')}</div></div>`).join("");
 }
 $("#calcIn").oninput=renderCalc;$("#calcDarts").onchange=renderCalc;
-render();renderCalc();micUI();
+render();renderCalc();micUI();engUI();
 if(!SR){$("#micState").textContent="Voice needs Safari";$("#said").textContent="Open this page in Safari for the mic, or use the dart pad or keyboard mic."}
 try{speechSynthesis.getVoices()}catch(e){}
 window.__oche={parseSpeech,handle,get G(){return G},undo,outRoutes};

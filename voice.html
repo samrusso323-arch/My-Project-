@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#13201b">
+<title>Oche Caller</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* VOICE: loud, simple pub scoreboard you can read from the oche.
+   IDEA: the scoreboard on the wall beside the board, with a caller who listens.
+   PICTURE: the remaining scores, huge, with the mic right under your thumb.
+   COLOUR+TYPE: board green, chalk cream, treble red, brass; Big Shoulders Display + IBM Plex Sans.
+   LAYOUT: scores → checkout → mic → keypad, one column for one thumb; history and stats below. */
+:root{--bg:#13201b;--panel:#1b2c25;--panel2:#22362e;--line:#2c4339;--fg:#efe6d2;--muted:#9fb0a6;--red:#d2352b;--green:#2f9e5b;--gold:#e7b44c;
+  --display:"Big Shoulders Display","Arial Narrow",Impact,sans-serif;--body:"IBM Plex Sans",system-ui,-apple-system,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 var(--body);-webkit-tap-highlight-color:transparent;overflow-x:clip}
+body{padding:env(safe-area-inset-top,0px) max(14px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px))}
+.wrap{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:12px;padding-top:10px}
+button{font-family:var(--body);cursor:pointer;color:var(--fg)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.lbl{font:600 12px var(--body);letter-spacing:.04em;color:var(--muted)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+h1{margin:0;font:800 26px/1 var(--display);letter-spacing:.03em;text-transform:uppercase;white-space:nowrap}
+.chipbtn{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:8px 12px;font:600 13px var(--body);white-space:nowrap}
+</style>
+<header>
+  <h1>Oche Caller</h1>
+  <div style="display:flex;gap:6px">
+    <button class="chipbtn" id="sumBtn" type="button">501 · Double out</button>
+    <button class="chipbtn" id="newBtn" type="button">New game</button>
+  </div>
+</header>
+<div class="confirm" id="newConfirm" hidden>
+  <span>Start a new game? Scores for this game will be cleared.</span>
+  <button class="chipbtn" id="newYes" type="button">Start new game</button>
+  <button class="chipbtn" id="newNo" type="button">Keep playing</button>
+</div>
+
+<style>
+.confirm{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--gold);border-radius:12px;padding:10px 12px;font-size:14px}
+.board{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pc{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px 12px;display:flex;flex-direction:column;gap:2px;position:relative}
+.pc.on{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
+.pc.on::after{content:"";position:absolute;top:14px;right:12px;width:9px;height:9px;border-radius:50%;background:var(--gold)}
+.pc input{background:none;border:0;color:var(--muted);font:600 14px var(--body);padding:0;width:85%}
+.rem{font:800 clamp(56px,17vw,84px)/.95 var(--display);font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.pmeta{display:flex;justify-content:space-between;gap:6px;font:500 13px var(--mono);color:var(--muted)}
+.legs{display:flex;gap:4px;min-height:10px}.legs i{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--gold)}.legs i.w{background:var(--gold)}
+.last{font:500 13px var(--mono);color:var(--muted)}
+</style>
+<section class="board" id="board" aria-label="Scores"></section>
+
+<style>
+.outhint{background:var(--panel2);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.oh{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ohl{font:600 13px var(--body);color:var(--muted)}
+.alt{font:500 13px var(--mono);color:var(--muted)}
+.chip{display:inline-flex;align-items:center;justify-content:center;min-width:48px;padding:5px 9px;border-radius:8px;border:1.5px solid var(--fg);font:800 21px var(--display);background:var(--panel)}
+.chip.d{border-color:var(--green)}.chip.t{border-color:var(--red)}.chip.b{border-color:var(--gold)}
+.arrow{color:var(--muted);font-size:13px}
+</style>
+<div class="outhint" id="outHint" hidden></div>
+
+<style>
+.mic{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px}
+.micbtn{width:96px;height:96px;border-radius:50%;border:0;background:var(--red);display:grid;place-items:center;box-shadow:0 6px 18px #0007}
+.micbtn svg{width:40px;height:40px}
+.micbtn.on{background:var(--green)}
+@media (prefers-reduced-motion:no-preference){.micbtn.on{animation:ring 1.4s ease-out infinite}@keyframes ring{0%{box-shadow:0 0 0 0 rgba(47,158,91,.6)}100%{box-shadow:0 0 0 22px rgba(47,158,91,0)}}}
+.heard{display:flex;flex-direction:column;gap:4px}
+.heard b{font:700 17px var(--body)}
+.heard .said{font:500 15px var(--mono);color:var(--muted);min-height:22px;overflow-wrap:anywhere}
+.heard .res{font:600 15px var(--body);min-height:22px}
+.res.err{color:#ff8a7f}.res.ok{color:var(--gold)}
+.tog{display:flex;align-items:center;gap:8px;font:500 14px var(--body);color:var(--muted)}
+.tog input{width:20px;height:20px;accent-color:var(--green)}
+</style>
+<section class="mic" aria-label="Voice scoring">
+  <button class="micbtn" id="micBtn" type="button" aria-label="Tap and say the score">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3" fill="#fff"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+  </button>
+  <div class="heard">
+    <b id="micState">Tap the mic and say the score</b>
+    <span class="said" id="said">Try "one hundred", "ton forty", "treble 20, double 16" or "undo"</span>
+    <span class="res" id="res"></span>
+    <label class="tog"><input type="checkbox" id="handsFree">Keep listening between turns</label>
+  </div>
+</section>
+
+<style>
+.pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.disp{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 14px;min-height:56px}
+.disp span{font:800 40px/1 var(--display);font-variant-numeric:tabular-nums}
+.disp small{color:var(--muted);font-size:13px}
+.pad button{min-height:56px;border-radius:12px;border:0;background:var(--panel2);font:800 28px var(--display)}
+.pad button.fn{font:600 15px var(--body);background:var(--panel)}
+.pad button.go{background:var(--gold);color:#1a1408;font:700 17px var(--body)}
+.quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.quick button{min-height:46px;border-radius:10px;border:1px solid var(--line);background:none;font:600 14px var(--body)}
+</style>
+<section class="pad" aria-label="Keypad">
+  <div class="disp"><span id="typed">0</span><small id="typedHint">Type a turn total</small></div>
+</section>
+<div class="quick">
+  <button type="button" id="qNo">No score</button>
+  <button type="button" id="qBust">Bust</button>
+  <button type="button" id="qOut">Checkout</button>
+  <button type="button" id="qUndo">Undo</button>
+</div>
+
+<style>
+details{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+summary{cursor:pointer;font:600 15px var(--body)}
+.typeform{display:flex;gap:8px;margin-top:10px}
+.typeform input{flex:1;background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:12px;font:500 16px var(--body)}
+.typeform button{border:0;border-radius:10px;background:var(--gold);color:#1a1408;font:700 15px var(--body);padding:0 16px}
+.tip{color:var(--muted);font-size:14px;margin:8px 0 0}
+</style>
+<details id="typeBox">
+  <summary>Type or use the keyboard mic</summary>
+  <form class="typeform" id="typeForm">
+    <input id="typeIn" autocomplete="off" placeholder="e.g. treble 20 double 16" aria-label="Score as words">
+    <button type="submit">Score</button>
+  </form>
+  <p class="tip">If the big mic doesn't work on your phone, tap this box and use the mic key on the iPhone keyboard. It understands the same things.</p>
+</details>
+
+<style>
+.log{display:flex;flex-direction:column;gap:0;margin-top:8px;font:500 15px var(--mono)}
+.log div{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)}
+.log .sc{text-align:right;color:var(--fg);font-weight:700}.log .lf{text-align:right;color:var(--muted);min-width:4.5em}
+.log .bust .sc{color:#ff8a7f}.log .legrow{color:var(--gold);grid-template-columns:1fr}
+.stats{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}
+.stats th,.stats td{padding:7px 4px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stats th:first-child,.stats td:first-child{text-align:left;white-space:normal}
+.stats th{color:var(--muted);font-weight:600;font-size:12px}
+.scroll{overflow-x:auto}
+</style>
+<details id="logBox" open>
+  <summary>This leg</summary>
+  <div class="log" id="log"></div>
+</details>
+<details>
+  <summary>Match stats</summary>
+  <div class="scroll"><table class="stats" id="stats"></table></div>
+</details>
+
+<style>
+.set{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 12px;align-items:center;margin-top:12px}
+.set select{width:100%;background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:10px;font:500 16px var(--body)}
+.set input[type=checkbox]{width:22px;height:22px;accent-color:var(--green);justify-self:start}
+</style>
+<details id="setBox">
+  <summary>Game settings</summary>
+  <div class="set">
+    <label class="lbl" for="startSel">Game</label>
+    <select id="startSel"><option>101</option><option>301</option><option selected>501</option><option>701</option><option>1001</option></select>
+    <label class="lbl" for="outSel">Finish</label>
+    <select id="outSel"><option value="double">Double out</option><option value="single">Straight out</option></select>
+    <label class="lbl" for="matchSel">Match</label>
+    <select id="matchSel"><option value="1">Single leg</option><option value="2">Best of 3 legs</option><option value="3">Best of 5 legs</option><option value="4">Best of 7 legs</option></select>
+    <label class="lbl" for="nSel">Players</label>
+    <select id="nSel"><option>1</option><option selected>2</option><option>3</option><option>4</option></select>
+    <label class="lbl" for="callOn">Caller voice</label>
+    <input type="checkbox" id="callOn" checked>
+    <label class="lbl" for="langSel">Accent to listen for</label>
+    <select id="langSel"><option value="en-AU">Australian English</option><option value="en-GB">British English</option><option value="en-US">American English</option><option value="en-NZ">New Zealand English</option><option value="en-IE">Irish English</option></select>
+  </div>
+  <p class="tip">Changing the game, finish, match or players starts a new game. Tap a player's name on the scoreboard to rename them.</p>
+</details>
+
+</div>
+
+<style>
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--gold);color:#1a1408;font:700 16px var(--body);padding:12px 18px;border-radius:999px;box-shadow:0 6px 24px #000a;z-index:30;text-align:center;max-width:90vw}
+.winbox{position:fixed;inset:0;z-index:20;background:rgba(8,14,11,.85);display:flex;align-items:center;justify-content:center;padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px))}
+#confetti{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.wincard{position:relative;width:100%;max-width:400px;background:var(--panel);border:2px solid var(--gold);border-radius:18px;padding:22px 18px 18px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+.winkick{font:700 13px var(--body);color:var(--gold)}
+.wincard h2{margin:0;font:800 36px/1.05 var(--display);text-transform:uppercase;text-wrap:balance}
+.winout{font:800 80px/.95 var(--display);color:var(--green);font-variant-numeric:tabular-nums}
+.dused{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}
+.dused button{width:44px;height:40px;border-radius:10px;border:1px solid var(--line);background:none;font:800 20px var(--display)}
+.dused button.on{background:var(--gold);color:#1a1408;border-color:var(--gold)}
+.dused button:disabled{opacity:.3}
+.winstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%;margin:0}
+.winstats div{background:var(--panel2);border-radius:10px;padding:8px 4px}
+.winstats dt{font:600 12px var(--body);color:var(--muted)}
+.winstats dd{margin:2px 0 0;font:800 26px var(--display);font-variant-numeric:tabular-nums}
+.wincard .go{width:100%;min-height:52px;border:0;border-radius:12px;background:var(--gold);color:#1a1408;font:700 17px var(--body)}
+.winscore{margin:0;color:var(--muted);font-size:14px}
+@media (prefers-reduced-motion:no-preference){.wincard{animation:pop .45s cubic-bezier(.2,1.4,.4,1)}@keyframes pop{from{transform:scale(.85);opacity:0}}}
+</style>
+<div class="toast" id="toast" hidden></div>
+<div class="winbox" id="winBox" hidden role="dialog" aria-modal="true" aria-labelledby="winTitle">
+  <canvas id="confetti"></canvas>
+  <div class="wincard">
+    <div class="winkick" id="winKick">Game shot</div>
+    <h2 id="winTitle">Player 1 wins the leg</h2>
+    <div class="winout" id="winOut">40</div>
+    <div class="dused"><span>Darts this turn:</span><button type="button" data-n="1">1</button><button type="button" data-n="2">2</button><button type="button" data-n="3">3</button></div>
+    <dl class="winstats"><div><dt>Darts</dt><dd id="wsDarts">0</dd></div><div><dt>3-dart avg</dt><dd id="wsAvg">0</dd></div><div><dt>Best turn</dt><dd id="wsBest">0</dd></div></dl>
+    <p class="winscore" id="winScore"></p>
+    <button class="go" id="winNext" type="button">Next leg</button>
+  </div>
+</div>
+
+<script>
+{
+/* ---------- spoken score parser (pure) ---------- */
+/*PARSE-START*/
+const NUMW={zero:0,oh:0,nil:0,one:1,won:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fourty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90};
+const SOFT={to:2,too:2,for:4,fore:4,ate:8,tree:3,free:3};
+const MARK={treble:3,trebles:3,triple:3,triples:3,trouble:3,tribble:3,trip:3,t:3,double:2,doubles:2,dub:2,d:2,single:1,singles:1,s:1};
+const IMPOSSIBLE=new Set([163,166,169,172,173,175,176,178,179]);
+function wordNum(w){return /^\d+$/.test(w)?+w:NUMW[w]??SOFT[w]}
+function parseSpeech(raw){
+  let txt=" "+String(raw||"").toLowerCase().replace(/(\d),(\d)/g,"$1$2").replace(/[’']/g,"").replace(/[^a-z0-9]+/g," ").replace(/\b([tds])(\d{1,2})\b/g,"$1 $2").trim()+" ";
+  if(!txt.trim())return null;
+  if(/ (undo|scratch that|go back|oops|whoops|mistake|cancel that|wrong one|take that back) /.test(txt))return{type:"undo"};
+  if(/ (new game|restart|start again|reset the game) /.test(txt))return{type:"new"};
+  let dartsUsed=null;
+  const du=txt.match(/ (?:in|with|using) (one|1|two|2|to|too|three|3)(?: darts?)? /)||txt.match(/ (one|1|two|2|three|3) darts? /);
+  if(du){dartsUsed=wordNum(du[1]);txt=txt.replace(du[0]," ")}
+  const checkout=/ (checkout|check out|checked out|checking out|game shot|gameshot|thats game|finished|i m out|im out|out shot) /.test(txt);
+  txt=txt.replace(/ (checkout|check out|checked out|checking out|game shot|gameshot|thats game|finished|i m out|im out|out shot) /g," ");
+  if(/ (bust|busted|bussed) /.test(txt))return{type:"bust"};
+  const tk=txt.trim().split(" ").filter(Boolean),items=[];
+  for(let i=0;i<tk.length;i++){const w=tk[i],nx=tk[i+1]||"";
+    if(/^\d+$/.test(w))items.push({k:"num",v:+w});
+    else if(w in NUMW)items.push({k:"word",v:NUMW[w]});
+    else if(w==="hundred"||w==="hundreds")items.push({k:"hundred"});
+    else if(w==="ton")items.push({k:"ton"});
+    else if(w==="a"&&(nx==="hundred"||nx==="ton"))items.push({k:"word",v:1});
+    else if(w==="and"||w==="n")items.push({k:"and"});
+    else if(w in MARK&&(w.length>1||/^\d+$/.test(nx)||nx in NUMW))items.push({k:"mark",m:MARK[w]});
+    else if(/^bull(s|seye|seyes|eye)?$/.test(w))items.push({k:"bull"});
+    else if(w==="outer"||w==="green")items.push({k:"outer"});
+    else if(w==="top"||w==="tops")items.push({k:"top"});
+    else if(/^(miss|missed|misses|off)$/.test(w))items.push({k:"miss"});
+    else if(w in SOFT)items.push({k:"soft",v:SOFT[w]});
+  }
+  // join number words into numbers: "one hundred and forty five" -> 145, "ton forty" -> 140
+  const out=[];
+  for(let i=0;i<items.length;){const it=items[i];
+    if(!["num","word","ton","hundred"].includes(it.k)){out.push(it);i++;continue}
+    let cur=0,last=null,used=false,j=i;
+    while(j<items.length){const x=items[j];
+      if(x.k==="ton"){if(used)break;cur=100;last="h";used=true;j++;continue}
+      if(x.k==="hundred"){cur=(cur||1)*100;last="h";used=true;j++;continue}
+      if(x.k==="and"){if(last==="h"){j++;continue}break}
+      const v=x.v,type=x.k==="num"?(v>=100?"h":v>=20&&v%10===0?"t":"u"):(v>=20?"t":v>=10?"teen":"u");
+      if(x.k!=="num"&&x.k!=="word")break;
+      if(!used){cur=v;last=type;used=true;j++;continue}
+      if(last==="h"&&cur%100===0&&v<100){cur+=v;last=type;j++;continue}
+      if(x.k==="word"&&last==="t"&&type==="u"&&cur%10===0){cur+=v;last="u";j++;continue}
+      break}
+    out.push({k:"n",v:cur});i=j}
+  const hasMarks=out.some(x=>["mark","bull","outer","top","miss"].includes(x.k));
+  if(hasMarks){
+    const darts=[];let m=null;
+    for(let k=0;k<out.length;k++){const x=out[k];
+      if(x.k==="mark"){m=x.m;continue}
+      if(x.k==="bull"){darts.push(m===1?{n:25,m:1}:{n:25,m:2});m=null;continue}
+      if(x.k==="outer"){darts.push({n:25,m:1});if(out[k+1]&&out[k+1].k==="bull")k++;m=null;continue}
+      if(x.k==="top"){darts.push({n:20,m:m||2});m=null;continue}
+      if(x.k==="miss"){darts.push({n:0,m:1});m=null;continue}
+      if(x.k==="soft"&&m===null)continue;
+      if(x.k==="n"||x.k==="soft"){const v=x.v;
+        if(v===25&&m!==3){darts.push({n:25,m:m===2?2:1});m=null;continue}
+        if(v===50&&!m){darts.push({n:25,m:2});continue}
+        if(v>=1&&v<=20){darts.push({n:v,m:m||1});m=null;continue}
+        if(v===0){darts.push({n:0,m:1});m=null;continue}
+        return{type:"error",why:`${v} isn't a score you can hit with one dart`}}}
+    if(!darts.length)return{type:"error",why:"I heard a treble or double but no number"};
+    if(darts.length>3)return{type:"error",why:"That's more than three darts"};
+    return{type:"score",total:darts.reduce((a,d)=>a+(d.n?d.n*d.m:0),0),darts,checkout,dartsUsed};
+  }
+  let ns=out.filter(x=>x.k==="n").map(x=>x.v);
+  if(!ns.length){const s=out.filter(x=>x.k==="soft");if(s.length===1&&tk.length<=2)ns=[s[0].v]}
+  if(!ns.length){
+    if(checkout)return{type:"checkout",dartsUsed};
+    if(/ (no score|nothing|zero|nil|none|no points) /.test(txt))return{type:"score",total:0};
+    return null}
+  let total;
+  if(ns.length===1)total=ns[0];
+  else if(ns.length===2&&ns[0]===1&&ns[1]>=20&&ns[1]<=99)total=100+ns[1];       // "one forty" -> 140
+  else if(ns.length<=3&&ns.every(v=>v<=60))total=ns.reduce((a,b)=>a+b,0);        // "twenty twenty twenty"
+  else return{type:"error",why:`I heard several numbers (${ns.join(", ")})`};
+  if(total>180)return{type:"error",why:`${total} is more than 180`};
+  if(IMPOSSIBLE.has(total))return{type:"error",why:`${total} can't be scored with three darts`};
+  return{type:"score",total,checkout,dartsUsed};
+}
+/*PARSE-END*/
+
+/* ---------- checkout routes ---------- */
+/*OUT-START*/
+const val=d=>d.n===0?0:d.n*d.m;
+const lab=d=>d.n===0?"Miss":d.n===25?(d.m===2?"Bull":"25"):(["","S","D","T"][d.m]+d.n);
+const ALL=[];for(let n=1;n<=20;n++)for(let m=1;m<=3;m++)ALL.push({n,m});ALL.push({n:25,m:1},{n:25,m:2});
+const DPREF={20:0,16:.5,18:1,8:1.5,10:2,12:2,4:2.5,14:3,6:3,2:3.5,9:3.5,15:3.5,17:3.5,19:3.5,11:4,13:4,5:4,7:4,3:4,1:4.5};
+const BIG=new Set([20,19,18,17,16,15]);
+let OUTMODE="double";
+function dartCost(d,fin){
+  if(fin){if(d.n===25)return d.m===2?5.5:6;if(d.m===2)return DPREF[d.n]??4;return d.m===1?1:3}
+  if(d.n===25)return d.m===2?6:5;
+  if(d.m===3)return 1.5+(d.n===20?0:d.n===19?.3:.6+(20-d.n)*.05);
+  return(d.m===1?0:8)+(BIG.has(d.n)?0:.5)+(20-d.n)*.02;
+}
+const CHART=(()=>{const m={};"170 T20 T20 DB|167 T20 T19 DB|164 T20 T18 DB|161 T20 T17 DB|160 T20 T20 D20|158 T20 T20 D19|157 T20 T19 D20|156 T20 T20 D18|155 T20 T19 D19|154 T20 T18 D20|153 T20 T19 D18|152 T20 T20 D16|151 T20 T17 D20|150 T20 T18 D18|149 T20 T19 D16|148 T20 T20 D14|147 T20 T17 D18|146 T20 T18 D16|145 T20 T15 D20|144 T20 T20 D12|143 T20 T17 D16|142 T20 T14 D20|141 T20 T19 D12|140 T20 T20 D10|139 T20 T13 D20|138 T20 T18 D12|137 T20 T19 D10|136 T20 T20 D8|135 T20 T17 D12|134 T20 T14 D16|133 T20 T19 D8|132 T20 T16 D12|131 T20 T13 D16|130 T20 T20 D5|129 T19 T16 D12|128 T18 T14 D16|127 T20 T17 D8|126 T19 T19 D6|125 SB T20 D20|124 T20 T16 D8|123 T19 T16 D9|122 T18 T20 D4|121 T20 T11 D14|120 T20 S20 D20|119 T19 T12 D13|118 T20 S18 D20|117 T20 S17 D20|116 T20 S16 D20|115 T20 S15 D20|114 T20 S14 D20|113 T20 S13 D20|112 T20 S12 D20|111 T20 S11 D20|110 T20 DB|109 T20 S9 D20|108 T20 S16 D16|107 T19 S10 D20|106 T20 S10 D18|105 T20 S13 D16|104 T18 S18 D16|103 T20 S3 D20|102 T20 S10 D16|101 T20 S1 D20|100 T20 D20|99 T19 S10 D16|98 T20 D19|97 T19 D20|96 T20 D18|95 T19 D19|94 T18 D20|93 T19 D18|92 T20 D16|91 T17 D20|90 T18 D18|89 T19 D16|88 T16 D20|87 T17 D18|86 T18 D16|85 T15 D20|84 T20 D12|83 T17 D16|82 DB D16|81 T19 D12|80 T20 D10|79 T19 D11|78 T18 D12|77 T19 D10|76 T20 D8|75 T17 D12|74 T14 D16|73 T19 D8|72 T16 D12|71 T13 D16|70 T18 D8|69 T19 D6|68 T20 D4|67 T17 D8|66 T10 D18|65 SB D20|64 T16 D8|63 T13 D12|62 T10 D16|61 T15 D8".split("|").forEach(e=>{const[v,...ds]=e.split(" ");m[+v]=ds.map(c=>c==="DB"?{n:25,m:2}:c==="SB"?{n:25,m:1}:{n:+c.slice(1),m:c[0]==="T"?3:c[0]==="D"?2:1})});return m})();
+const memo=new Map();
+function outRoutes(rem,darts,k){k=k||3;if(rem<1||rem>170||darts<1)return[];
+  const key=OUTMODE+rem+"/"+darts+"/"+k;if(memo.has(key))return memo.get(key);
+  const fin=OUTMODE==="double"?ALL.filter(d=>d.m===2):ALL,res=[],seen=new Set();
+  const add=arr=>{const s=arr.map(lab).join(" ");if(seen.has(s))return;seen.add(s);let c=arr.length*4.5;arr.forEach((d,i)=>c+=dartCost(d,i===arr.length-1));res.push({arr,c})};
+  for(const f of fin)if(val(f)===rem)add([f]);
+  if(darts>=2)for(const a of ALL){const r=rem-val(a);if(r<1)continue;for(const f of fin)if(val(f)===r)add([a,f])}
+  if(darts>=3)for(const a of ALL)for(const b of ALL){if(val(b)>val(a))continue;const r=rem-val(a)-val(b);if(r<1)continue;for(const f of fin)if(val(f)===r)add([a,b,f])}
+  let rs=res.sort((x,y)=>x.c-y.c).map(x=>x.arr);
+  if(OUTMODE==="double"&&darts>=3&&CHART[rem]){const c=CHART[rem],s=c.map(lab).join(" ");rs=[c,...rs.filter(r=>r.map(lab).join(" ")!==s)]}
+  rs=rs.slice(0,k);memo.set(key,rs);return rs}
+function minDarts(rem){for(let k=1;k<=3;k++)if(outRoutes(rem,k,1).length)return k;return 0}
+/*OUT-END*/
+
+/* ---------- game state ---------- */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const newPlayer=(name,start)=>({name,rem:start,legs:0,scored:0,darts:0,legScored:0,legDarts:0,t180:0,t140:0,t100:0,best:0,hiOut:0,legBest:0,last:null});
+let G={start:501,out:"double",bestOf:1,players:[newPlayer("Player 1",501),newPlayer("Player 2",501)],cur:0,starter:0,log:[]};
+const P={call:true,lang:"en-AU",hands:false};
+try{const s=JSON.parse(localStorage.getItem("ocheCaller")||"null");if(s&&s.G&&s.G.players)G=s.G;if(s&&s.P)Object.assign(P,s.P)}catch(e){}
+const save=()=>{try{localStorage.setItem("ocheCaller",JSON.stringify({G,P}))}catch(e){}};
+let undoStack=[];
+const snap=()=>{undoStack.push(JSON.stringify(G));if(undoStack.length>60)undoStack.shift()};
+OUTMODE=G.out;
+
+function toast(t){const e=$("#toast");e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,2400)}
+function result(t,kind){const r=$("#res");r.textContent=t;r.className="res "+(kind||"")}
+
+/* ---------- caller voice ---------- */
+let speaking=false;
+function words(n){const u=["zero","one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen","eighteen","nineteen"],t=["","","twenty","thirty","forty","fifty","sixty","seventy","eighty","ninety"];
+  const two=x=>x<20?u[x]:t[Math.floor(x/10)]+(x%10?" "+u[x%10]:"");
+  if(n<100)return two(n);const h=Math.floor(n/100),r=n%100;return(h===1?"one hundred":two(h)+" hundred")+(r?" and "+two(r):"")}
+function say(text){
+  if(!P.call||!("speechSynthesis" in window))return;
+  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.rate=1;
+    const v=speechSynthesis.getVoices().find(v=>/en[-_]GB/i.test(v.lang))||speechSynthesis.getVoices().find(v=>/^en/i.test(v.lang));if(v)u.voice=v;
+    speaking=true;pauseMic();u.onend=u.onerror=()=>{speaking=false;resumeMic()};speechSynthesis.speak(u)}catch(e){speaking=false}
+}
+
+/* ---------- scoring ---------- */
+function applyScore(total,opt){
+  opt=opt||{};const p=G.players[G.cur],rem=p.rem;
+  if(total!=="bust"&&(total<0||total>180||IMPOSSIBLE.has(total))){result(total===rem?`${rem} can't be checked out in three darts. Say the score you hit instead.`:`${total} isn't possible with three darts. Try again.`,"err");return}
+  snap();
+  let bust=false,win=false,why="";
+  if(total==="bust"){bust=true;total=0;why="Bust"}
+  else{const left=rem-total;
+    if(left<0){bust=true;why=`Bust: ${total} is more than the ${rem} needed`}
+    else if(G.out==="double"&&left===1){bust=true;why="Bust: that would leave 1"}
+    else if(left===0){
+      if(G.out==="double"){
+        if(opt.darts){const l=opt.darts[opt.darts.length-1];if(!l||l.m!==2){bust=true;why="Bust: the last dart has to be a double"}}
+        else if(!minDarts(rem)){bust=true;why=`Bust: ${rem} can't be checked out`}}
+      if(!bust)win=true}}
+  const nd=win?Math.max(minDarts(rem)||1,opt.dartsUsed||(opt.darts?opt.darts.length:3)):3;
+  G.log.push({who:G.cur,score:bust?0:total,bust,left:bust?rem:rem-total,heard:opt.heard||""});
+  p.darts+=nd;p.legDarts+=nd;p.last=bust?"Bust":total;
+  if(!bust){p.rem-=total;p.scored+=total;p.legScored+=total;
+    if(total===180)p.t180++;else if(total>=140)p.t140++;else if(total>=100)p.t100++;
+    p.best=Math.max(p.best,total);p.legBest=Math.max(p.legBest||0,total)}
+  if(win){p.legs++;p.hiOut=Math.max(p.hiOut,total);save();render();showWin(rem,nd);return}
+  G.cur=(G.cur+1)%G.players.length;save();render();
+  result(bust?why:`${p.name}: ${total} scored, ${p.rem} left`,bust?"err":"ok");
+  const nx=G.players[G.cur];let line=bust?"No score.":total===180?"One hundred and eighty!":total===0?"No score.":words(total)+".";
+  if(G.players.length>1&&nx.rem<=170&&minDarts(nx.rem))line+=` ${nx.name}, you require ${words(nx.rem)}.`;
+  else if(G.players.length===1&&p.rem<=170&&minDarts(p.rem))line+=` You require ${words(p.rem)}.`;
+  say(line);
+}
+function undo(){
+  if(!undoStack.length){result("Nothing to undo.","err");return}
+  G=JSON.parse(undoStack.pop());OUTMODE=G.out;$("#winBox").hidden=true;winOpen=false;save();render();result("Undone. Say the score again.","ok");
+}
+function newGame(){
+  G.players=G.players.map((p,i)=>newPlayer(p.name||`Player ${i+1}`,G.start));G.cur=0;G.starter=0;G.log=[];undoStack=[];OUTMODE=G.out;
+  $("#winBox").hidden=true;winOpen=false;save();render();result(`New game: ${G.start}. ${G.players[0].name} to throw.`,"ok");
+}
+
+/* ---------- winner ---------- */
+let winOpen=false,winCtx=null;
+function showWin(checkoutPts,nd){
+  const p=G.players[G.cur],match=p.legs>=G.bestOf;
+  winCtx={p,nd,checkoutPts,match};winOpen=true;
+  $("#winKick").textContent=G.out==="double"?"Game shot · double out":"Game shot";
+  $("#winTitle").textContent=`${p.name} wins the ${match&&G.bestOf>1?"match":G.bestOf>1?"leg":"game"}`;
+  $("#winOut").textContent=checkoutPts;
+  const md=minDarts(checkoutPts)||1;
+  document.querySelectorAll(".dused button").forEach(b=>{const n=+b.dataset.n;b.disabled=n<md;b.classList.toggle("on",n===nd)});
+  fillWinStats();
+  $("#winScore").textContent=G.bestOf>1?"Legs: "+G.players.map(q=>`${q.name} ${q.legs}`).join(" · "):`${G.start} · ${G.out==="double"?"double out":"straight out"}`;
+  $("#winNext").textContent=match?"New game":"Next leg";
+  $("#winBox").hidden=false;$("#winNext").focus();confetti();
+  say(`Game shot, and the ${match&&G.bestOf>1?"match":"leg"}, ${p.name}!`);
+  result(`${p.name} checked out ${checkoutPts}!`,"ok");
+}
+function fillWinStats(){const p=winCtx.p;$("#wsDarts").textContent=p.legDarts;$("#wsAvg").textContent=p.legDarts?(p.legScored/p.legDarts*3).toFixed(1):"0";$("#wsBest").textContent=p.legBest||0}
+document.querySelectorAll(".dused button").forEach(b=>b.onclick=()=>{if(!winCtx)return;const n=+b.dataset.n,d=n-winCtx.nd;winCtx.p.darts+=d;winCtx.p.legDarts+=d;winCtx.nd=n;
+  document.querySelectorAll(".dused button").forEach(x=>x.classList.toggle("on",+x.dataset.n===n));fillWinStats();save()});
+$("#winNext").onclick=()=>{
+  $("#winBox").hidden=true;winOpen=false;
+  if(winCtx.match){newGame();return}
+  G.log.push({leg:true,text:`${winCtx.p.name} won the leg`});
+  G.players.forEach(q=>{q.rem=G.start;q.legDarts=0;q.legScored=0;q.legBest=0;q.last=null});
+  G.starter=(G.starter+1)%G.players.length;G.cur=G.starter;save();render();
+  result(`Next leg. ${G.players[G.cur].name} to throw first.`,"ok");say(`${G.players[G.cur].name} to throw first. Game on!`);
+};
+function confetti(){
+  if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+  const c=$("#confetti"),g=c.getContext("2d"),r=window.devicePixelRatio||1;c.width=innerWidth*r;c.height=innerHeight*r;
+  const cols=["#d2352b","#2f9e5b","#e7b44c","#efe6d2"],ps=Array.from({length:130},()=>({x:Math.random()*c.width,y:-Math.random()*c.height*.5,vx:(Math.random()-.5)*3*r,vy:(2+Math.random()*4)*r,a:Math.random()*6.3,va:(Math.random()-.5)*.3,w:(5+Math.random()*6)*r,h:(8+Math.random()*8)*r,c:cols[Math.random()*4|0]}));
+  const t0=performance.now();(function f(t){g.clearRect(0,0,c.width,c.height);if(t-t0>3500||!winOpen)return;
+    for(const p of ps){p.x+=p.vx;p.y+=p.vy;p.vy+=.04*r;p.a+=p.va;g.save();g.translate(p.x,p.y);g.rotate(p.a);g.fillStyle=p.c;g.fillRect(-p.w/2,-p.h/2,p.w,p.h);g.restore()}
+    requestAnimationFrame(f)})(t0);
+}
+
+/* ---------- handling what was said ---------- */
+function handle(alts,heardText){
+  let best=null;for(const a of alts){const r=parseSpeech(a);if(r&&r.type!=="error"){best=r;heardText=a;break}if(!best&&r)best=r}
+  $("#said").textContent=`Heard: "${heardText}"`;
+  if(!best){result("Didn't catch a score. Try again, e.g. \"sixty\" or \"treble 20\".","err");return}
+  if(best.type==="error"){result(best.why+". Try again.","err");return}
+  if(winOpen&&best.type!=="undo"){result("Tap Next leg first, or say undo.","err");return}
+  if(best.type==="undo")return undo();
+  if(best.type==="new"){$("#newConfirm").hidden=false;result("Start a new game? Tap the button to confirm.","ok");return}
+  if(best.type==="bust")return applyScore("bust",{heard:heardText});
+  if(best.type==="checkout")return applyScore(G.players[G.cur].rem,{dartsUsed:best.dartsUsed,heard:heardText});
+  applyScore(best.total,{darts:best.darts,dartsUsed:best.dartsUsed,heard:heardText});
+}
+
+/* ---------- microphone ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null,listening=false,want=false,paused=false;
+function micUI(){$("#micBtn").classList.toggle("on",listening);$("#micState").textContent=listening?"Listening… say the score":want?"Getting ready…":"Tap the mic and say the score"}
+function micStart(){
+  if(!SR){result("This browser can't listen. Open the page in Safari, or use the keypad.","err");return}
+  if(listening)return;
+  rec=new SR();rec.lang=P.lang;rec.interimResults=true;rec.maxAlternatives=4;rec.continuous=false;
+  rec.onstart=()=>{listening=true;micUI()};
+  rec.onresult=e=>{const r=e.results[e.results.length-1];const t=r[0].transcript;
+    if(!r.isFinal){$("#said").textContent=`Hearing: "${t}"`;return}
+    const alts=[];for(let i=0;i<r.length;i++)alts.push(r[i].transcript);handle(alts,t)};
+  rec.onerror=e=>{
+    if(e.error==="not-allowed"||e.error==="service-not-allowed"){want=false;result("Microphone or speech recognition is blocked. In iPhone Settings turn on Siri & Dictation, and allow the microphone for Safari. Or use the keypad.","err")}
+    else if(e.error!=="no-speech"&&e.error!=="aborted")result("Couldn't hear that clearly ("+e.error+"). Try again.","err")};
+  rec.onend=()=>{listening=false;micUI();if(want&&P.hands&&!paused)setTimeout(()=>{if(want&&!listening&&!paused)micStart()},300);else if(!P.hands)want=false;micUI()};
+  try{rec.start()}catch(e){}
+}
+function pauseMic(){if(listening&&rec){paused=true;try{rec.abort()}catch(e){}}}
+function resumeMic(){if(paused){paused=false;if(want&&P.hands)setTimeout(micStart,250)}}
+$("#micBtn").onclick=()=>{
+  if(listening||want){want=false;try{rec&&rec.stop()}catch(e){}micUI();return}
+  want=true;micStart();micUI();
+};
+
+/* ---------- keypad + quick buttons ---------- */
+let typed="";
+const pad=$(".pad");
+["1","2","3","4","5","6","7","8","9","⌫","0","Enter"].forEach(k=>{const b=document.createElement("button");b.type="button";b.textContent=k;
+  if(k==="⌫"){b.className="fn";b.setAttribute("aria-label","Delete digit")}if(k==="Enter")b.className="go";
+  b.onclick=()=>{if(k==="⌫")typed=typed.slice(0,-1);else if(k==="Enter"){if(typed===""){result("Type a score first.","err");return}if(winOpen){result("Tap Next leg first.","err");return}const v=+typed;typed="";showTyped();applyScore(v,{heard:"keypad"});return}else if(typed.length<3)typed=(typed+k).replace(/^0+(?=\d)/,"");showTyped()};
+  pad.appendChild(b)});
+function showTyped(){$("#typed").textContent=typed||"0";const v=+typed;$("#typedHint").textContent=!typed?"Type a turn total":v>180||IMPOSSIBLE.has(v)?"Not possible":"Press Enter"}
+$("#qNo").onclick=()=>{if(!winOpen)applyScore(0,{heard:"No score"})};
+$("#qBust").onclick=()=>{if(!winOpen)applyScore("bust",{heard:"Bust"})};
+$("#qOut").onclick=()=>{if(!winOpen)applyScore(G.players[G.cur].rem,{heard:"Checkout"})};
+$("#qUndo").onclick=undo;
+$("#typeForm").onsubmit=e=>{e.preventDefault();const v=$("#typeIn").value.trim();if(!v)return;$("#typeIn").value="";handle([v],v)};
+
+/* ---------- settings ---------- */
+$("#startSel").value=String(G.start);$("#outSel").value=G.out;$("#matchSel").value=String(G.bestOf);$("#nSel").value=String(G.players.length);
+$("#callOn").checked=P.call;$("#langSel").value=P.lang;$("#handsFree").checked=P.hands;
+$("#startSel").onchange=e=>{G.start=+e.target.value;newGame()};
+$("#outSel").onchange=e=>{G.out=e.target.value;newGame()};
+$("#matchSel").onchange=e=>{G.bestOf=+e.target.value;newGame()};
+$("#nSel").onchange=e=>{const n=+e.target.value;while(G.players.length<n)G.players.push(newPlayer(`Player ${G.players.length+1}`,G.start));G.players.length=n;newGame()};
+$("#callOn").onchange=e=>{P.call=e.target.checked;save();if(!P.call)try{speechSynthesis.cancel()}catch(_){}};
+$("#langSel").onchange=e=>{P.lang=e.target.value;save()};
+$("#handsFree").onchange=e=>{P.hands=e.target.checked;save()};
+$("#newBtn").onclick=()=>{$("#newConfirm").hidden=false};
+$("#newNo").onclick=()=>{$("#newConfirm").hidden=true};
+$("#newYes").onclick=()=>{$("#newConfirm").hidden=true;newGame()};
+$("#sumBtn").onclick=()=>{$("#setBox").open=true;$("#setBox").scrollIntoView({behavior:"smooth",block:"start"})};
+
+/* ---------- render ---------- */
+const chip=d=>`<span class="chip ${d.n===25?"b":d.m===3?"t":d.m===2?"d":""}">${lab(d)}</span>`;
+function render(){
+  $("#sumBtn").textContent=`${G.start} · ${G.out==="double"?"Double out":"Straight out"}${G.bestOf>1?" · Bo"+(G.bestOf*2-1):""}`;
+  const b=$("#board");b.innerHTML="";b.style.gridTemplateColumns=G.players.length===1?"1fr":"repeat(2,minmax(0,1fr))";
+  G.players.forEach((p,i)=>{const el=document.createElement("div");el.className="pc"+(i===G.cur?" on":"");
+    const avg=p.legDarts?(p.legScored/p.legDarts*3).toFixed(1):"–";
+    el.innerHTML=`<input id="pn${i}" aria-label="Player ${i+1} name" maxlength="16"><span class="rem">${p.rem}</span>`+
+      `<span class="pmeta"><span>Avg ${avg}</span><span>Last ${p.last===null?"–":esc(p.last)}</span></span>`+
+      (G.bestOf>1?`<span class="legs" aria-label="${p.legs} legs won">${Array.from({length:G.bestOf},(_,k)=>`<i class="${k<p.legs?"w":""}"></i>`).join("")}</span>`:"");
+    const inp=el.querySelector("input");inp.value=p.name;inp.oninput=()=>{p.name=inp.value.trim()||`Player ${i+1}`;save();renderLog();renderStats()};
+    b.appendChild(el)});
+  const p=G.players[G.cur],h=$("#outHint"),rs=outRoutes(p.rem,3,2);
+  if(rs.length){h.innerHTML=`<div class="oh"><span class="ohl">${esc(p.name)} needs ${p.rem}</span>${rs[0].map(chip).join('<span class="arrow" aria-hidden="true">→</span>')}</div>`+(rs[1]?`<div class="alt">or ${rs[1].map(lab).join(" ")}</div>`:"");h.hidden=false}
+  else if(p.rem<=170&&p.rem>1){h.innerHTML=`<div class="oh"><span class="ohl">${esc(p.name)} needs ${p.rem}: no checkout in three darts, set up a finish</span></div>`;h.hidden=false}
+  else h.hidden=true;
+  renderLog();renderStats();
+}
+function renderLog(){
+  const rows=G.log.slice(-40).reverse();let html="",legEnd=false;
+  for(const r of rows){if(r.leg){if(legEnd)break;legEnd=true;continue}
+    const nm=G.players[r.who]?G.players[r.who].name:"?";
+    html+=`<div class="${r.bust?"bust":""}"><span>${esc(nm)}</span><span class="sc">${r.bust?"Bust":r.score}</span><span class="lf">${r.left} left</span></div>`}
+  $("#log").innerHTML=html||'<div class="legrow"><span>No turns yet. Say or type the first score.</span></div>';
+}
+function renderStats(){
+  const rows=G.players.map(p=>`<tr><td>${esc(p.name)}</td><td>${p.darts?(p.scored/p.darts*3).toFixed(1):"–"}</td><td>${p.darts}</td><td>${p.t180}</td><td>${p.t140}</td><td>${p.t100}</td><td>${p.best||"–"}</td><td>${p.hiOut||"–"}</td><td>${p.legs}</td></tr>`).join("");
+  $("#stats").innerHTML=`<thead><tr><th>Player</th><th>Avg</th><th>Darts</th><th>180</th><th>140+</th><th>100+</th><th>Best</th><th>Best out</th><th>Legs</th></tr></thead><tbody>${rows}</tbody>`;
+}
+render();showTyped();micUI();
+if(!SR){$("#micState").textContent="Voice needs Safari";$("#said").textContent="Open this page in Safari for the mic, or use the keypad or keyboard mic below."}
+try{speechSynthesis.getVoices()}catch(e){}
+window.__oche={parseSpeech,applyScore,handle,get G(){return G},undo,outRoutes,minDarts};
+}
+</script>
+</body>
+</html>

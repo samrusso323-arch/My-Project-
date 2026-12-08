@@ -112,10 +112,10 @@ h1{margin:0;font:800 26px/1 var(--display);letter-spacing:.03em;text-transform:u
     <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3" fill="#fff"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
   </button>
   <div class="heard">
-    <b id="micState">Tap the mic and say each dart</b>
-    <span class="said" id="said">Like "single 20", "double 20", "treble 19", "bull" or "miss"</span>
+    <b id="micState">Tap the mic once, then just talk</b>
+    <span class="said" id="said">Say all three darts after you throw, like "20, 20, 20" or "treble 20, double 16"</span>
     <span class="res" id="res"></span>
-    <label class="tog"><input type="checkbox" id="handsFree">Keep listening</label>
+    <label class="tog"><input type="checkbox" id="handsFree">Keep listening between turns</label>
   </div>
 </section>
 
@@ -183,6 +183,8 @@ summary{cursor:pointer;font:600 15px var(--body)}
     <select id="bigSel"><option value="">Choose…</option><option value="1001">1001</option></select>
     <label class="lbl" for="callOn">Caller voice</label>
     <input type="checkbox" id="callOn" checked>
+    <label class="lbl" for="gapSel">Wait after you stop talking</label>
+    <select id="gapSel"><option value="800">Short (0.8 s)</option><option value="1200">Normal (1.2 s)</option><option value="1800">Long (1.8 s)</option></select>
     <label class="lbl" for="langSel">Accent to listen for</label>
     <select id="langSel"><option value="en-AU">Australian English</option><option value="en-GB">British English</option><option value="en-US">American English</option><option value="en-NZ">New Zealand English</option><option value="en-IE">Irish English</option></select>
   </div>
@@ -228,7 +230,19 @@ summary{cursor:pointer;font:600 15px var(--body)}
 /*PARSE-START*/
 const NUMW={zero:0,oh:0,nil:0,one:1,won:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fourty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90};
 const SOFT={to:2,too:2,for:4,fore:4,ate:8,tree:3,free:3};
-const MARK={treble:3,trebles:3,triple:3,triples:3,trouble:3,tribble:3,trip:3,t:3,double:2,doubles:2,dub:2,d:2,single:1,singles:1,s:1};
+const MARK={treble:3,trebles:3,triple:3,triples:3,trouble:3,tribble:3,trebble:3,trebel:3,tremble:3,tripple:3,trip:3,t:3,double:2,doubles:2,dubble:2,dabble:2,dub:2,d:2,single:1,singles:1,singel:1,signal:1,s:1};
+const DART_OK=v=>v>=0&&v<=60&&(v<=20||v===25||v===50||(v%2===0&&v<=40)||v%3===0);
+// dictation glues darts together ("2020", "202020", "120"): split into the fewest valid darts, if there's only one sensible way
+function splitDigits(w){
+  const res=[];
+  const go=(rest,parts)=>{if(parts.length>3)return;if(!rest){if(parts.length>1)res.push(parts);return}
+    for(const len of[1,2]){if(rest.length<len)continue;const piece=rest.slice(0,len);if(len===2&&piece[0]==="0")continue;const v=+piece;if(v>0&&DART_OK(v))go(rest.slice(len),[...parts,v])}};
+  go(w,[]);if(!res.length)return null;
+  const fewest=Math.min(...res.map(r=>r.length));let best=res.filter(r=>r.length===fewest);
+  if(best.length>1){const noZero=best.filter(r=>!r.includes(0));if(noZero.length)best=noZero}
+  if(best.length>1){const allUsual=best.filter(r=>r.every(v=>v<=20||v===25||v===50||v===40||v===60));if(allUsual.length)best=allUsual}
+  return best.length===1?best[0]:"ambiguous";
+}
 // a bare number = what one dart scored: 1-20 single, 25 outer bull, 50 bull, even up to 40 a double, multiples of 3 up to 60 a treble
 function dartFromValue(v){
   if(v===0)return{n:0,m:1};if(v>=1&&v<=20)return{n:v,m:1};if(v===25)return{n:25,m:1};if(v===50)return{n:25,m:2};
@@ -248,18 +262,19 @@ function parseSpeech(raw){
   for(let i=0;i<tk.length;i++){const w=tk[i],nx=tk[i+1]||"";
     if(/^\d+$/.test(w)){
       const v=+w;
-      // dictation sometimes glues darts together ("2040"): split 4 or 6 digits into 2-digit darts when they all make sense
-      if(v>60&&(w.length===4||w.length===6)){const parts=w.match(/../g).map(Number);if(parts.every(p=>dartFromValue(p))){parts.forEach(p=>items.push({k:"num",v:p}));continue}}
+      if(!dartFromValue(v)&&w.length>=3){const parts=splitDigits(w);
+        if(parts==="ambiguous")return{type:"error",why:`I heard "${w}" and can't tell how to split it into darts. Say them again with a short pause between each`};
+        if(parts){parts.forEach(p=>items.push({k:"num",v:p}));continue}}
       items.push({k:"num",v})}
     else if(w in NUMW)items.push({k:"word",v:NUMW[w]});
     else if(w==="hundred"||w==="hundreds")items.push({k:"hundred"});
     else if(w==="ton")items.push({k:"ton"});
     else if(w==="a"&&(nx==="hundred"||nx==="ton"))items.push({k:"word",v:1});
     else if(w in MARK&&(w.length>1||/^\d+$/.test(nx)||nx in NUMW))items.push({k:"mark",m:MARK[w]});
-    else if(/^bull(s|seye|seyes|eye)?$/.test(w))items.push({k:"bull"});
+    else if(/^bull(s|seye|seyes|eye)?$/.test(w)||((w==="ball"||w==="balls"||w==="bowl"||w==="pull")&&(tk.length<=2||tk[i-1]==="double"||tk[i-1]==="single"||tk[i-1]==="outer")))items.push({k:"bull"});
     else if(w==="outer"||w==="green")items.push({k:"outer"});
     else if(w==="top"||w==="tops")items.push({k:"top"});
-    else if(/^(miss|missed|misses|off)$/.test(w))items.push({k:"miss"});
+    else if(/^(miss|missed|misses|mist|off)$/.test(w))items.push({k:"miss"});
     else if(w in SOFT)items.push({k:"soft",v:SOFT[w]});
   }
   // number words: "twenty five" = 25 (one dart); "twenty twenty" = two darts; each group of digits is its own dart
@@ -335,10 +350,10 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const newPlayer=(name,start)=>({name,rem:start,legs:0,scored:0,darts:0,legScored:0,legDarts:0,t180:0,t140:0,t100:0,best:0,hiOut:0,legBest:0,last:null});
 let G={v:2,start:501,out:"double",bestOf:1,players:[newPlayer("Player 1",501),newPlayer("Player 2",501)],cur:0,starter:0,log:[],turn:[]};
-const P={call:true,lang:"en-AU",hands:false};
+const P={call:true,lang:"en-AU",hands:true,gap:1200};
 try{const s=JSON.parse(localStorage.getItem("ocheCaller")||"null");
   if(s&&s.G&&s.G.players){G=s.G;if(!Array.isArray(G.turn))G.turn=[];G.v=2}
-  if(s&&s.P)Object.assign(P,s.P)}catch(e){}
+  if(s&&s.P){Object.assign(P,s.P);if(!s.P.gap){P.hands=true;P.gap=1200}}}catch(e){}
 const save=()=>{try{localStorage.setItem("ocheCaller",JSON.stringify({G,P}))}catch(e){}};
 let undoStack=[];
 const snap=()=>{undoStack.push(JSON.stringify(G));if(undoStack.length>150)undoStack.shift()};
@@ -354,7 +369,7 @@ function say(text){
   if(!P.call||!("speechSynthesis" in window))return;
   try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.rate=1;
     const vs=speechSynthesis.getVoices(),v=vs.find(v=>/en[-_]GB/i.test(v.lang))||vs.find(v=>/^en/i.test(v.lang));if(v)u.voice=v;
-    pauseMic();u.onend=u.onerror=()=>resumeMic();speechSynthesis.speak(u)}catch(e){}
+    speaking=true;pauseMic();u.onend=u.onerror=()=>{speaking=false;resumeMic()};speechSynthesis.speak(u)}catch(e){speaking=false}
 }
 
 /* ---------- scoring, one dart at a time ---------- */
@@ -460,26 +475,46 @@ function handle(alts,heardText){
 }
 
 /* ---------- microphone ---------- */
+// iPhone dictation hands over words in pieces as you pause. Keep listening, build the whole phrase,
+// and only score it once you've stopped talking for a moment (the "wait" setting).
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-let rec=null,listening=false,want=false,paused=false;
-function micUI(){$("#micBtn").classList.toggle("on",listening);$("#micState").textContent=listening?"Listening… say the dart":want?"Getting ready…":"Tap the mic and say each dart"}
+let rec=null,listening=false,want=false,paused=false,speaking=false,phrase="",quiet=null,wake=null;
+function micUI(){$("#micBtn").classList.toggle("on",listening||want);
+  $("#micState").textContent=listening?"Listening… say your darts":want?"Listening…":"Tap the mic once, then just talk"}
+// join recognition pieces into one phrase; some phones resend the whole phrase each time, others send only the new words
+function joinPieces(pieces){let text="";for(const raw of pieces){const s=raw.trim().replace(/\s+/g," ");if(!s)continue;
+  const a=text.toLowerCase(),n=s.toLowerCase();
+  if(!text)text=s;
+  else if(n===a||n.startsWith(a+" "))text=s;          // the phone resent the whole phrase so far
+  else if(a.endsWith(" "+n)||a===n)continue;          // a piece we already have
+  else text=text+" "+s}return text}
+function finishPhrase(){clearTimeout(quiet);quiet=null;const t=phrase.trim();phrase="";if(!P.hands)want=false;if(t)handle([t],t)}
 function micStart(){
-  if(!SR){result("This browser can't listen. Open the page in Safari, or use the dart pad.","err");return}
-  if(listening)return;
-  rec=new SR();rec.lang=P.lang;rec.interimResults=true;rec.maxAlternatives=4;rec.continuous=false;
+  if(!SR){result("This browser can't listen. Open the page in Safari.","err");want=false;micUI();return}
+  if(listening||speaking)return;
+  rec=new SR();rec.lang=P.lang;rec.interimResults=true;rec.continuous=true;rec.maxAlternatives=1;phrase="";
   rec.onstart=()=>{listening=true;micUI()};
-  rec.onresult=e=>{const r=e.results[e.results.length-1],t=r[0].transcript;
-    if(!r.isFinal){$("#said").textContent=`Hearing: "${t}"`;return}
-    const alts=[];for(let i=0;i<r.length;i++)alts.push(r[i].transcript);handle(alts,t)};
+  rec.onresult=e=>{const pieces=[];for(let i=0;i<e.results.length;i++)pieces.push(e.results[i][0].transcript);
+    phrase=joinPieces(pieces);$("#said").textContent=`Hearing: "${phrase}"`;
+    clearTimeout(quiet);quiet=setTimeout(()=>{try{rec.stop()}catch(_){finishPhrase()}},P.gap||1200)};
   rec.onerror=e=>{
-    if(e.error==="not-allowed"||e.error==="service-not-allowed"){want=false;result("Microphone or speech recognition is blocked. In iPhone Settings turn on Siri & Dictation, and allow the microphone for Safari. Or use the dart pad.","err")}
-    else if(e.error!=="no-speech"&&e.error!=="aborted")result("Couldn't hear that clearly ("+e.error+"). Try again.","err")};
-  rec.onend=()=>{listening=false;if(want&&P.hands&&!paused)setTimeout(()=>{if(want&&!listening&&!paused)micStart()},300);else if(!P.hands)want=false;micUI()};
-  try{rec.start()}catch(e){}
+    if(e.error==="not-allowed"||e.error==="service-not-allowed"){want=false;result("The microphone is blocked. In iPhone Settings turn on Siri & Dictation, and let Safari use the microphone. Then tap the mic again.","err")}
+    else if(e.error==="audio-capture"){want=false;result("Another app is using the microphone. Close it and tap the mic again.","err")}
+    else if(e.error!=="no-speech"&&e.error!=="aborted")result("Couldn't hear that clearly. Try again.","err")};
+  rec.onend=()=>{listening=false;finishPhrase();
+    if(want&&!paused&&!speaking)setTimeout(()=>{if(want&&!listening&&!paused&&!speaking)micStart()},250);
+    else if(!want)micUI();micUI()};
+  try{rec.start()}catch(e){listening=false;micUI()}
 }
-function pauseMic(){if(listening&&rec){paused=true;try{rec.abort()}catch(e){}}}
-function resumeMic(){if(paused){paused=false;if(want&&P.hands)setTimeout(micStart,250)}}
-$("#micBtn").onclick=()=>{if(listening||want){want=false;try{rec&&rec.stop()}catch(e){}micUI();return}want=true;micStart();micUI()};
+function pauseMic(){paused=true;if(listening&&rec){try{rec.abort()}catch(e){}}}
+function resumeMic(){paused=false;if(want&&!listening)setTimeout(micStart,250)}
+async function keepAwake(){try{if("wakeLock" in navigator&&!wake){wake=await navigator.wakeLock.request("screen");wake.addEventListener("release",()=>{wake=null})}}catch(e){}}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&want){keepAwake();if(!listening)micStart()}});
+$("#micBtn").onclick=()=>{
+  if(want){want=false;try{rec&&rec.stop()}catch(e){}micUI();result("Mic off. Tap it to start listening again.","ok");return}
+  want=P.hands;if(!P.hands)want=true;micStart();keepAwake();micUI();
+  if(P.hands)result("Listening. Say your darts after each throw, like \"20, 20, 20\".","ok");
+};
 
 /* ---------- dart pad ---------- */
 let mult=1;
@@ -508,6 +543,7 @@ $("#newBtn").onclick=()=>askNew("Start a new game? This game's scores will be cl
 $("#callOn").checked=P.call;$("#langSel").value=P.lang;$("#handsFree").checked=P.hands;
 $("#callOn").onchange=e=>{P.call=e.target.checked;save();if(!P.call)try{speechSynthesis.cancel()}catch(_){}};
 $("#langSel").onchange=e=>{P.lang=e.target.value;save()};
+$("#gapSel").value=String(P.gap||1200);$("#gapSel").onchange=e=>{P.gap=+e.target.value;save()};
 $("#handsFree").onchange=e=>{P.hands=e.target.checked;save()};
 
 /* ---------- render ---------- */

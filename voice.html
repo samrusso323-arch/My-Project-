@@ -71,6 +71,23 @@ h1{margin:0;font:800 26px/1 var(--display);letter-spacing:.03em;text-transform:u
 <section class="board" id="board" aria-label="Scores"></section>
 
 <style>
+.outbig{background:var(--panel);border:2px solid var(--green);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.outbig.setup{border-color:var(--gold)}
+.obh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.obh b{font:700 16px var(--body)}
+.obh span{font:500 14px var(--body);color:var(--muted)}
+.obroute{display:flex;align-items:stretch;gap:6px;flex-wrap:wrap}
+.bc{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:76px;padding:6px 10px;border-radius:12px;border:2px solid var(--fg);background:var(--panel2);line-height:1}
+.bc small{font:700 12px var(--body);color:var(--muted);margin-bottom:3px}
+.bc b{font:800 34px var(--display);font-variant-numeric:tabular-nums}
+.bc.d{border-color:var(--green)}.bc.d small{color:#7fd3a0}.bc.t{border-color:var(--red)}.bc.t small{color:#ff9a90}.bc.b{border-color:var(--gold)}
+.obarrow{align-self:center;color:var(--muted);font-size:18px}
+.obalt{font:500 14px var(--body);color:var(--muted)}
+.pout{font:600 13px var(--mono);color:var(--gold);min-height:18px}
+</style>
+<section class="outbig" id="outBig" aria-live="polite" hidden></section>
+
+<style>
 .turn{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
 .turnh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .turnh b{font:600 15px var(--body)}
@@ -90,7 +107,6 @@ h1{margin:0;font:800 26px/1 var(--display);letter-spacing:.03em;text-transform:u
 <section class="turn" aria-label="This turn">
   <div class="turnh"><b id="turnLbl">Player 1 to throw</b><span id="turnTot">0</span></div>
   <div class="slots" id="slots"></div>
-  <div class="outhint" id="outHint" hidden></div>
 </section>
 
 <style>
@@ -99,6 +115,7 @@ h1{margin:0;font:800 26px/1 var(--display);letter-spacing:.03em;text-transform:u
 .micbtn svg{width:38px;height:38px}
 .micbtn.on{background:var(--green)}
 .micbtn.tap{background:var(--gold)}
+@media (prefers-reduced-motion:no-preference){.micbtn.beat svg{animation:beat .35s ease-out}@keyframes beat{50%{transform:scale(1.25)}}}
 @media (prefers-reduced-motion:no-preference){.micbtn.on{animation:ring 1.4s ease-out infinite}@keyframes ring{0%{box-shadow:0 0 0 0 rgba(47,158,91,.6)}100%{box-shadow:0 0 0 22px rgba(47,158,91,0)}}}
 .heard{display:flex;flex-direction:column;gap:4px}
 .heard b{font:700 17px var(--body)}
@@ -165,6 +182,16 @@ summary{cursor:pointer;font:600 15px var(--body)}
     <button type="submit">Add</button>
   </form>
   <p class="tip">If the big mic doesn't work, tap this box and use the mic key on the iPhone keyboard. You can add up to three darts at once, like "20, 20, 40" or "treble 20, double 16".</p>
+</details>
+<details id="calcBox">
+  <summary>Checkout calculator</summary>
+  <div class="set">
+    <label class="lbl" for="calcIn">Score left</label>
+    <input id="calcIn" type="number" inputmode="numeric" min="2" max="170" value="57" style="width:100%;background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:10px;font:700 18px var(--mono)">
+    <label class="lbl" for="calcDarts">Darts in hand</label>
+    <select id="calcDarts"><option value="3">3 darts</option><option value="2">2 darts</option><option value="1">1 dart</option></select>
+  </div>
+  <div id="calcOut" style="display:flex;flex-direction:column;gap:10px;margin-top:12px"></div>
 </details>
 <details id="logBox" open>
   <summary>This leg</summary>
@@ -255,6 +282,7 @@ function parseSpeech(raw){
   if(/ (new game|restart|start again|reset the game) /.test(txt))return{type:"new"};
   if(/ (bust|busted|bussed) /.test(txt))return{type:"bust"};
   const hasDart=/\d| (one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|bull\w*|miss\w*|treble|triple|double|single|tops?) /.test(txt);
+  if(/ (next leg|game on|new leg|continue|lets go|let s go|play on) /.test(txt)&&!hasDart)return{type:"nextleg"};
   if(/ (next player|next|end turn|end of turn|thats it|that s it|done|pass|over to you) /.test(txt)&&!hasDart)return{type:"end"};
   if(/ (no score|nothing|none) /.test(txt)&&!hasDart)return{type:"darts",darts:[{n:0,m:1}]};
   txt=txt.replace(/ (checkout|check out|checked out|game shot|gameshot|thats game|finished|and|then|next|scored|score|got|hit) /g," ").replace(/ (and|then|score|got) /g," ");
@@ -344,6 +372,40 @@ function outRoutes(rem,darts,k){k=k||3;if(rem<1||rem>170||darts<1)return[];
   let rs=res.sort((x,y)=>x.c-y.c).map(x=>x.arr);
   if(OUTMODE==="double"&&darts>=3&&CHART[rem]){const c=CHART[rem],s=c.map(lab).join(" ");rs=[c,...rs.filter(r=>r.map(lab).join(" ")!==s)]}
   rs=rs.slice(0,k);memo.set(key,rs);return rs}
+
+/* ---------- checkout advice ---------- */
+const dartWords=d=>d.n===25?(d.m===2?"Bull (50)":"Outer bull (25)"):`${["","Single","Double","Treble"][d.m]} ${d.n}`;
+function bigChip(d){
+  if(d.n===25)return`<span class="bc b"><small>${d.m===2?"Bullseye":"Outer bull"}</small><b>${d.m===2?50:25}</b></span>`;
+  return`<span class="bc ${d.m===3?"t":d.m===2?"d":""}"><small>${["","Single","Double","Treble"][d.m]}</small><b>${d.n}</b></span>`}
+// no finish with the darts in hand: the dart that leaves the easiest finish (big scores: just T20, or T19 to dodge a bogey number)
+function setupShot(rem,darts){
+  if(darts<1||rem<2)return null;
+  if(rem>100){const bogey=r=>r<=170&&r>1&&!outRoutes(r,3,1).length,a=bogey(rem-60)?{n:19,m:3}:{n:20,m:3};return{a,leave:rem-val(a)}}
+  let best=null;
+  for(const a of ALL){const r=rem-val(a);if(r<2||(OUTMODE==="double"&&r<2))continue;const nx=outRoutes(r,3,1)[0];if(!nx)continue;
+    const c=dartCost(a,false)+nx.length*4+nx.reduce((x,d,i)=>x+dartCost(d,i===nx.length-1),0);if(!best||c<best.c)best={a,leave:r,c}}
+  return best;
+}
+function renderOut(p,live,left){
+  const box=$("#outBig");
+  if(live>170||live<2||winOpen){box.hidden=true;return}
+  const rs=outRoutes(live,left,2);
+  if(rs.length){
+    box.className="outbig";
+    box.innerHTML=`<div class="obh"><b>${esc(p.name)}: ${live} to check out</b><span>${left} dart${left>1?"s":""} in hand</span></div>`+
+      `<div class="obroute">${rs[0].map(bigChip).join('<span class="obarrow" aria-hidden="true">→</span>')}</div>`+
+      `<div class="obalt">${rs[0].map(dartWords).join(", ")}${rs[1]?` · or ${rs[1].map(dartWords).join(", ")}`:""}</div>`;
+  }else{
+    const su=setupShot(live,left);if(!su){box.hidden=true;return}
+    const nx=outRoutes(su.leave,3,1)[0];
+    box.className="outbig setup";
+    box.innerHTML=`<div class="obh"><b>${esc(p.name)}: ${live} left · no checkout with ${left} dart${left>1?"s":""}</b></div>`+
+      `<div class="obroute">${bigChip(su.a)}</div>`+
+      `<div class="obalt">Set up: ${dartWords(su.a)} leaves ${su.leave}${nx?` (${nx.map(dartWords).join(", ")})`:""}</div>`;
+  }
+  box.hidden=false;
+}
 
 /* ---------- game state ---------- */
 const $=s=>document.querySelector(s);
@@ -469,7 +531,11 @@ function handle(alts,heardText){
   if(!best){result('Didn\'t catch a dart. Try "single 20", "double 16" or "miss".',"err");return}
   if(best.type==="error"){result(best.why+".","err");return}
   if(best.type==="undo")return undo();
-  if(winOpen){result("Tap Next leg first, or say undo.","err");return}
+  if(best.type==="nextleg"&&!winOpen){result("Finish this leg first.","err");return}
+  if(winOpen){
+    if(best.type==="nextleg"||best.type==="end"){$("#winNext").click();return}
+    if(best.type==="darts"){$("#winNext").click()}   // darts for the next leg: move on and score them
+    else{result("Say \"next leg\" to carry on, or undo.","err");return}}
   if(best.type==="new"){askNew("Start a new game? This game's scores will be cleared.",()=>{});return}
   if(best.type==="bust"){snap();endTurn(true,"Bust");return}
   if(best.type==="end"){if(!G.turn.length){result("No darts yet this turn. Say a dart, or \"miss\".","err");return}snap();endTurn(false);return}
@@ -484,6 +550,7 @@ function handle(alts,heardText){
 // The app never switches the mic off itself. If the phone drops it, it starts again, or asks for one tap.
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let rec=null,live=false,starting=false,want=false,speaking=false,sessionId=0,consumed="",lastFull="",quiet=null,wake=null,tapNeeded=false,failCount=0;
+let lastHeard=0,sessionAt=0,autoRestartOK=null,inGesture=false;
 const norm=t=>String(t).toLowerCase().replace(/[^a-z0-9]+/g,"");
 // the part of `full` after the first n letters/digits
 function after(full,n){let c=0,i=0;while(i<full.length&&c<n){if(/[a-z0-9]/i.test(full[i]))c++;i++}return full.slice(i).trim()}
@@ -505,15 +572,21 @@ function commit(){
   clearTimeout(quiet);quiet=null;
   const fresh=freshWords(lastFull);consumed=norm(lastFull);
   if(fresh&&!speaking)handle([fresh],fresh);
+  // long listening sessions on iPhone can go quiet without saying so: once we know restarts work, start a fresh one after each call
+  if(fresh&&autoRestartOK!==false&&want)setTimeout(()=>{if(!quiet&&!speaking)freshSession()},300);
 }
+// throw away the current listening session and start a new one (any words it still sends are ignored)
+function freshSession(){if(!want)return;const old=rec;sessionId++;live=false;starting=false;clearTimeout(quiet);quiet=null;try{old&&old.abort()}catch(e){}micStart()}
+function beat(){const b=$("#micBtn");b.classList.remove("beat");void b.offsetWidth;b.classList.add("beat")}
 function micStart(){
   if(!SR){result("This browser can't listen. Open the page in Safari.","err");want=false;micUI();return}
   if(live||starting)return;
   starting=true;const id=++sessionId;consumed="";lastFull="";
   try{rec=new SR()}catch(e){starting=false;tapNeeded=true;micUI();return}
   rec.lang=P.lang;rec.continuous=true;rec.interimResults=true;rec.maxAlternatives=1;
-  rec.onstart=()=>{if(id!==sessionId)return;starting=false;live=true;tapNeeded=false;failCount=0;micUI()};
-  rec.onresult=e=>{if(id!==sessionId)return;const pieces=[];for(let i=0;i<e.results.length;i++)pieces.push(e.results[i][0].transcript);onSpeech(joinPieces(pieces))};
+  const viaTap=inGesture;
+  rec.onstart=()=>{if(id!==sessionId)return;starting=false;live=true;tapNeeded=false;failCount=0;sessionAt=lastHeard=Date.now();if(!viaTap)autoRestartOK=true;micUI()};
+  rec.onresult=e=>{if(id!==sessionId)return;lastHeard=Date.now();beat();const pieces=[];for(let i=0;i<e.results.length;i++)pieces.push(e.results[i][0].transcript);onSpeech(joinPieces(pieces))};
   rec.onerror=e=>{if(id!==sessionId)return;
     if(e.error==="not-allowed"||e.error==="service-not-allowed"){want=false;result("The microphone is blocked. In iPhone Settings turn on Siri & Dictation, and let Safari use the microphone. Then tap the mic.","err")}
     else if(e.error==="audio-capture"){want=false;result("Another app is using the microphone. Close it, then tap the mic.","err")}};
@@ -521,15 +594,23 @@ function micStart(){
     if(want)setTimeout(()=>{if(want&&!live&&!starting){failCount++;micStart()}},200)};
   try{rec.start()}catch(e){starting=false;tapNeeded=true;micUI();return}
   // if the phone won't start listening without a tap, say so clearly
-  setTimeout(()=>{if(id===sessionId&&!live&&want){starting=false;tapNeeded=true;micUI()}},2500);
+  setTimeout(()=>{if(id===sessionId&&!live&&want){starting=false;tapNeeded=true;if(!viaTap&&autoRestartOK===null)autoRestartOK=false;micUI()}},2500);
 }
-// safety net: while the mic should be on, make sure it is
-setInterval(()=>{if(want&&!live&&!starting&&!tapNeeded&&document.visibilityState==="visible")micStart();if(failCount>4&&!live&&want){tapNeeded=true;micUI()}},3000);
+// safety net: while the mic should be on, make sure it is, and refresh a session that has gone quiet
+setInterval(()=>{
+  if(document.visibilityState!=="visible"||!want)return;
+  if(!live&&!starting&&!tapNeeded)micStart();
+  else if(live&&!quiet&&!speaking&&Date.now()-lastHeard>20000&&autoRestartOK)freshSession();
+  else if(live&&!quiet&&!speaking&&Date.now()-sessionAt>45000&&Date.now()-lastHeard>4000&&autoRestartOK)freshSession();
+  if(failCount>4&&!live){tapNeeded=true;micUI()}},3000);
+// any tap on the page is a chance the iPhone always allows: restart a mic that is off or has gone quiet
+document.addEventListener("pointerdown",e=>{if(!want||e.target.closest("#micBtn"))return;
+  if(!live||Date.now()-lastHeard>15000){inGesture=true;tapNeeded=false;failCount=0;freshSession();inGesture=false}},true);
 async function keepAwake(){try{if("wakeLock" in navigator&&!wake){wake=await navigator.wakeLock.request("screen");wake.addEventListener("release",()=>{wake=null})}}catch(e){}}
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&want){keepAwake();if(!live)micStart()}});
 $("#micBtn").onclick=()=>{
   if(want&&live){want=false;sessionId++;try{rec&&rec.abort()}catch(e){}live=false;micUI();result("Mic off. Tap it to start listening again.","ok");return}
-  want=true;tapNeeded=false;failCount=0;live=false;starting=false;micStart();keepAwake();micUI();
+  want=true;tapNeeded=false;failCount=0;inGesture=true;freshSession();inGesture=false;keepAwake();micUI();
   result("Listening. Say your darts after each throw, like \"60, 40, 19\".","ok");
 };
 
@@ -570,11 +651,12 @@ function render(){
   G.players.forEach((p,i)=>{const el=document.createElement("div");el.className="pc"+(i===G.cur?" on":"");
     const live=i===G.cur?p.rem-turnSum():p.rem,avg=p.legDarts?(p.legScored/p.legDarts*3).toFixed(1):"–";
     el.innerHTML=`<input id="pn${i}" aria-label="Player ${i+1} name" maxlength="16"><span class="rem">${live}</span>`+
+      `<span class="pout">${(()=>{const r=live<=170?outRoutes(live,i===G.cur?3-G.turn.length:3,1)[0]:null;return r?"Out: "+r.map(lab).join(" "):""})()}</span>`+
       `<span class="pmeta"><span>Avg ${avg}</span><span>Last ${p.last===null?"–":esc(p.last)}</span></span>`+
       (G.bestOf>1?`<span class="legs" aria-label="${p.legs} legs won">${Array.from({length:G.bestOf},(_,k)=>`<i class="${k<p.legs?"w":""}"></i>`).join("")}</span>`:"");
     const inp=el.querySelector("input");inp.value=p.name;inp.oninput=()=>{p.name=inp.value.trim()||`Player ${i+1}`;save();renderTurn();renderLog();renderStats()};
     b.appendChild(el)});
-  renderTurn();renderLog();renderStats();
+  renderTurn();renderLog();renderStats();renderCalc();
 }
 function renderTurn(){
   const p=G.players[G.cur],live=p.rem-turnSum(),left=3-G.turn.length;
@@ -582,10 +664,7 @@ function renderTurn(){
   $("#slots").innerHTML=[0,1,2].map(i=>{const d=G.turn[i];if(!d)return`<div class="slot${i===G.turn.length?" next":""}"></div>`;
     const pts=val(d),showPts=d.m>1&&!d.bare;
     return`<div class="slot f ${d.n===25?"b":d.m===3?"t":d.m===2?"d":""}">${esc(slotLab(d))}${showPts?`<small>${pts}</small>`:""}</div>`}).join("");
-  const h=$("#outHint"),rs=outRoutes(live,left,1);
-  if(rs.length){h.innerHTML=`<span class="ohl">${live} out:</span>${rs[0].map(chip).join('<span class="arrow" aria-hidden="true">→</span>')}`;h.hidden=false}
-  else if(live<=170&&live>1){h.innerHTML=`<span class="ohl">${live} left: no finish with ${left} dart${left>1?"s":""}, set one up</span>`;h.hidden=false}
-  else h.hidden=true;
+  renderOut(p,live,left);
 }
 function renderLog(){
   const rows=[];for(let i=G.log.length-1;i>=0;i--){if(G.log[i].leg)break;rows.push(G.log[i]);if(rows.length>=30)break}
@@ -596,7 +675,16 @@ function renderStats(){
   const rows=G.players.map(p=>`<tr><td>${esc(p.name)}</td><td>${p.darts?(p.scored/p.darts*3).toFixed(1):"–"}</td><td>${p.darts}</td><td>${p.t180}</td><td>${p.t140}</td><td>${p.t100}</td><td>${p.best||"–"}</td><td>${p.hiOut||"–"}</td><td>${p.legs}</td></tr>`).join("");
   $("#stats").innerHTML=`<thead><tr><th>Player</th><th>Avg</th><th>Darts</th><th>180</th><th>140+</th><th>100+</th><th>Best</th><th>Best out</th><th>Legs</th></tr></thead><tbody>${rows}</tbody>`;
 }
-render();micUI();
+function renderCalc(){
+  const v=parseInt($("#calcIn").value,10),dn=+$("#calcDarts").value,out=$("#calcOut");
+  if(!(v>=2)){out.innerHTML='<p class="tip">Type the score left, from 2 to 170.</p>';return}
+  if(v>170){out.innerHTML=`<p class="tip">${v} can't be finished in one turn. The biggest checkout is 170 (Treble 20, Treble 20, Bull).</p>`;return}
+  const rs=outRoutes(v,dn,3);
+  if(!rs.length){const su=setupShot(v,dn);out.innerHTML=`<p class="tip">No ${OUTMODE==="double"?"double-out ":""}checkout for ${v} with ${dn} dart${dn>1?"s":""}.${su?` Set up with ${dartWords(su.a)}, leaving ${su.leave}.`:""}</p>`;return}
+  out.innerHTML=rs.map((r,i)=>`<div><div class="lbl" style="margin-bottom:4px">${i?"Or":"Best"}</div><div class="obroute">${r.map(bigChip).join('<span class="obarrow" aria-hidden="true">→</span>')}</div></div>`).join("");
+}
+$("#calcIn").oninput=renderCalc;$("#calcDarts").onchange=renderCalc;
+render();renderCalc();micUI();
 if(!SR){$("#micState").textContent="Voice needs Safari";$("#said").textContent="Open this page in Safari for the mic, or use the dart pad or keyboard mic."}
 try{speechSynthesis.getVoices()}catch(e){}
 window.__oche={parseSpeech,handle,get G(){return G},undo,outRoutes};

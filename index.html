@@ -38,6 +38,7 @@ video{display:block;width:100%;height:auto}
 .stage.empty{aspect-ratio:3/4}
 .tapplay{position:absolute;inset:0;background:#000c;color:var(--fg);border:0;font:700 17px var(--body)}
 .cambar{display:flex;flex-direction:column;gap:8px}
+.zoomrow{display:flex;align-items:center;gap:10px}.zoomrow input{flex:1;min-width:0}.zoomrow span{font:500 13px var(--mono);color:var(--fg);min-width:3.5em;text-align:right}
 .cambar select{background:#22362e;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:500 14px var(--body);width:100%}
 .status{position:absolute;left:8px;right:8px;top:8px;font-size:13px!important;background:#000a;color:var(--fg);font:600 14px var(--body);padding:8px 10px;border-radius:8px;text-align:center;pointer-events:none}
 
@@ -65,6 +66,16 @@ video{display:block;width:100%;height:auto}
 .slot.f{border-style:solid;background:#22362e}
 .slot.t{border-color:var(--red)} .slot.d{border-color:var(--green)} .slot.b{border-color:var(--gold)}
 .slot.sel{box-shadow:0 0 0 2px var(--gold)}
+.slot.pend{color:var(--muted);border-style:dashed;border-color:var(--gold)}
+@media (prefers-reduced-motion:no-preference){.slot.pend{animation:pulse 1.1s ease-in-out infinite}@keyframes pulse{50%{opacity:.45}}}
+.slot{position:relative}
+.slot.low::after{content:"check";position:absolute;top:3px;right:5px;font:700 9px var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--gold)}
+.aiset{background:var(--panel);border:1px solid var(--gold);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.aiset h2{margin:0;font:700 15px var(--body)}
+.aiset p{margin:0;color:var(--muted);font-size:13px;line-height:1.45}
+.aiset .kr{display:flex;gap:8px}
+.aiset input{flex:1;min-width:0;background:#22362e;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:500 14px var(--mono)}
+.aiset code{font:500 12px var(--mono);color:var(--fg)}
 .note{font-size:13px;color:var(--muted);min-height:18px}
 .note.err{color:#ff8a7f}
 
@@ -92,7 +103,7 @@ summary{cursor:pointer;font:600 13px var(--body);color:var(--muted)}
 <body>
 <div class="wrap">
   <header>
-    <h1>Oche <span class="live" id="liveTag">OFF</span></h1>
+    <h1>Oche <span class="live" id="liveTag">OFF</span> <span class="live" id="aiTag">AI OFF</span></h1>
     <div style="display:flex;gap:6px">
       <button class="ghost" id="calBtn" type="button">Calibrate</button>
       <button class="ghost" id="newGame" type="button">New leg</button>
@@ -114,8 +125,16 @@ summary{cursor:pointer;font:600 13px var(--body);color:var(--muted)}
   <div class="cambar" id="camBar" hidden>
     <select id="camSel" aria-label="Camera"></select>
     <button class="btn primary" id="frameDone" type="button">Board's in the circle → Calibrate</button>
+    <div class="zoomrow" id="zoomRow" hidden><label for="zoom" class="lbl">Zoom</label><input type="range" id="zoom" min="1" max="5" step="0.1" value="1"><span id="zoomVal">1.0×</span></div>
     <span class="note" id="camInfo"></span>
   </div>
+
+  <section class="aiset" id="aiSetup" hidden>
+    <h2>Turn on AI scoring</h2>
+    <p>The camera spots each dart landing, then Claude looks at the picture and reads the score. Paste an Anthropic API key to switch it on. Get one at <code>platform.claude.com</code> → API keys. It's stored only on this phone and sent only to Anthropic.</p>
+    <div class="kr"><input id="apiKey" type="password" placeholder="sk-ant-…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Anthropic API key"><button class="btn primary" id="keySave" type="button">Save</button></div>
+    <p class="note" id="keyMsg"></p>
+  </section>
 
   <div class="row">
     <button class="btn" id="missBtn" type="button">Add miss</button>
@@ -158,6 +177,14 @@ summary{cursor:pointer;font:600 13px var(--body);color:var(--muted)}
       <input type="range" id="sens" min="1" max="10" value="6">
       <label for="tipSel" class="lbl">Dart tip</label>
       <select id="tipSel"><option value="auto">Auto (thin end)</option><option value="low">Lowest point</option><option value="center">Blob centre</option></select>
+      <label for="aiOn" class="lbl">AI scoring</label>
+      <input type="checkbox" id="aiOn" checked>
+      <label for="aiModel" class="lbl">AI model</label>
+      <select id="aiModel"><option value="claude-sonnet-5-5">Sonnet 5.5 (fast)</option><option value="claude-opus-5-5">Opus 5.5 (smartest)</option><option value="claude-haiku-5-5">Haiku 5.5 (cheapest)</option></select>
+      <label for="aiEffort" class="lbl">AI reading</label>
+      <select id="aiEffort"><option value="medium">Careful</option><option value="low">Quick</option></select>
+      <span class="lbl">API key</span>
+      <button class="ghost" id="keyRemove" type="button">Remove key</button>
       <label for="autoRe" class="lbl">Auto re-calibrate</label>
       <input type="checkbox" id="autoRe" checked>
       <label for="dbg" class="lbl">Show detection</label>
@@ -165,6 +192,9 @@ summary{cursor:pointer;font:600 13px var(--body);color:var(--muted)}
     </div>
     <div class="hist" id="hist"></div>
     <ul class="tips">
+      <li>Use the normal 1× camera, not Ultra Wide. Ultra Wide bends straight lines near the edges, which throws the scoring off.</li>
+      <li>Best spot: 1–1.5 m from the board, off to the side of the throwing line, about level with the bull, with the board filling most of the picture.</li>
+      <li>A dart marked "check" is one Claude wasn't sure about. Tap it to fix it if it's wrong.</li>
       <li>Oche finds the board by its red and green rings, so the whole board needs to be in view. If it ever gets the board wrong, tap Calibrate, then Calibrate by tapping instead.</li>
       <li>If the phone gets bumped, Oche re-finds the board on its own between turns.</li>
       <li>Even, steady light helps a lot. Avoid flickering lights and moving shadows.</li>
@@ -393,7 +423,8 @@ function renderTray(){
   const box=$("#slots");box.innerHTML="";
   for(let i=0;i<3;i++){const d=S.turn[i];const b=document.createElement("button");b.type="button";
     b.className="slot"+(d?" f "+(d.n===25?"b":d.m===3?"t":d.m===2?"d":""):"")+(S.sel===i?" sel":"");
-    b.textContent=d?lab(d):"—";
+    if(d&&d.pending)b.className="slot pend";else if(d&&d.low)b.className+=" low";
+    b.textContent=d?(d.pending?"…":lab(d)):"—";
     b.onclick=()=>{if(i<S.turn.length){S.sel=S.sel===i?null:i;$("#fixBox").open=true;renderTray()}};
     box.appendChild(b)}
   $("#turnTotal").textContent=S.turn.reduce((a,d)=>a+val(d),0);
@@ -415,12 +446,13 @@ function afterDart(){
   const st=turnState();
   if(st==="bust")note("Bust. Pull your darts for the next player.",true);
   else if(st==="win")note("Checkout! Pull your darts to finish the leg.");
+  else if(anyPending())note("Claude is reading the dart…");
   else if(S.turn.length>=3)note("Turn done. Pull your darts and step clear.");
   else note(`Watching for dart ${S.turn.length+1}…`);
 }
 function addDart(d,pt){
   if(S.sel!==null&&S.sel<S.turn.length){S.turn[S.sel]={...d,pt:S.turn[S.sel].pt};S.sel=null}
-  else if(S.turn.length<3&&turnState()==="ok")S.turn.push({...d,pt});
+  else if(S.turn.length<3&&(anyPending()||turnState()==="ok"))S.turn.push({...d,pt});
   else{note("This turn is finished. Tap Next player, or tap a slot to fix a dart.");return}
   S.mult=1;syncMult();renderTray();afterDart();
 }
@@ -445,7 +477,7 @@ function syncMult(){document.querySelectorAll("#mult button").forEach(b=>b.class
 document.querySelectorAll("#mult button").forEach(b=>b.onclick=()=>{S.mult=+b.dataset.m;syncMult()});
 $("#undoBtn").onclick=()=>{S.turn.pop();S.sel=null;renderTray();afterDart()};
 $("#missBtn").onclick=()=>addDart({n:0,m:1});
-$("#confirmBtn").onclick=()=>{confirmTurn();captureRef()};
+$("#confirmBtn").onclick=()=>{endTurn();captureRef()};
 $("#resetRefBtn").onclick=()=>{captureRef();toast("Board view reset")};
 $("#newGame").onclick=()=>{S.players.forEach(p=>{p.rem=S.start;p.darts=0;p.scored=0});S.turn=[];S.cur=0;S.hist=[];save();renderTray();renderHist();captureRef();note("New leg. Watching for the first dart…")};
 $("#startSel").value=String(S.start);$("#outSel").value=S.out;$("#nSel").value=String(S.players.length);
@@ -482,7 +514,7 @@ async function startCam(deviceId){
     $("#camErr").textContent=inApp?"This in-app browser blocks the camera. Copy the link and open it in Safari.":"This browser can't use the camera. Open the link in Safari.";return}
   try{
     if(stream)stream.getTracks().forEach(t=>t.stop());
-    const v=deviceId?{deviceId:{exact:deviceId},width:{ideal:1280},height:{ideal:960}}:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:960}};
+    const v=deviceId?{deviceId:{exact:deviceId},width:{ideal:1920},height:{ideal:1440}}:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1440}};
     stream=await navigator.mediaDevices.getUserMedia({video:v,audio:false});
     vid.srcObject=stream;
     await new Promise(r=>{if(vid.readyState>=1&&vid.videoWidth)r();else vid.onloadedmetadata=()=>r()});
@@ -493,7 +525,8 @@ async function startCam(deviceId){
     try{navigator.wakeLock&&navigator.wakeLock.request("screen").catch(()=>{})}catch(e){}
     const tr=stream.getVideoTracks()[0];const id=tr.getSettings?tr.getSettings().deviceId:"";
     await listCams(id);
-    $("#camInfo").textContent=`${tr.label||"Camera"} · ${vid.videoWidth}×${vid.videoHeight}. Pick "Ultra Wide" if the board doesn't fit.`;
+    $("#camInfo").textContent=`${tr.label||"Camera"} · ${vid.videoWidth}×${vid.videoHeight}. Use the normal 1× camera, and zoom in until the board fills most of the picture.`;
+    setupZoom(tr);
     $("#camBar").hidden=false;
     setTimeout(sizeOverlay,50);
     beginFraming();
@@ -506,6 +539,21 @@ async function startCam(deviceId){
       :n==="NotFoundError"||n==="OverconstrainedError"?"No camera found. Try again, or pick another camera.":"The camera couldn't start ("+(n||"unknown error")+"). Close other apps using the camera and reload.";
     $("#startBox").hidden=false;$("#stage").classList.add("empty");
   }
+}
+// hardware camera zoom (iPhone Safari supports it on the camera track); re-finds the board after each change
+let zoomTimer=null;
+function setupZoom(tr){
+  const caps=tr.getCapabilities?tr.getCapabilities():{},row=$("#zoomRow"),z=$("#zoom");
+  if(!caps.zoom||!(caps.zoom.max>caps.zoom.min)){row.hidden=true;return}
+  z.min=caps.zoom.min;z.max=Math.min(caps.zoom.max,8);z.step=caps.zoom.step||.1;
+  let want=caps.zoom.min;try{const v=parseFloat(localStorage.getItem("ocheZoom"));if(v>=caps.zoom.min&&v<=z.max)want=v}catch(e){}
+  z.value=want;row.hidden=false;applyZoom(tr,want,false);
+  z.oninput=()=>{$("#zoomVal").textContent=(+z.value).toFixed(1)+"×";clearTimeout(zoomTimer);zoomTimer=setTimeout(()=>applyZoom(tr,+z.value,true),250)};
+}
+async function applyZoom(tr,v,refind){
+  $("#zoomVal").textContent=v.toFixed(1)+"×";
+  try{await tr.applyConstraints({advanced:[{zoom:v}]});try{localStorage.setItem("ocheZoom",String(v))}catch(e){}}catch(e){$("#zoomRow").hidden=true;return}
+  if(refind&&running){setTimeout(()=>beginFraming(),500)}
 }
 function beginFraming(){
   framing=true;calMode=false;H=null;Hinv=null;cand=null;candHinv=null;
@@ -585,7 +633,8 @@ function grab(){pctx.drawImage(vid,0,0,PW,PH);const d=pctx.getImageData(0,0,PW,P
     for(let y=1;y<PH-1;y++)for(let x=1;x<PW-1;x++){const i=y*PW+x;let s=0;
       for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)s+=d[((i+dy*PW+dx)<<2)+ch];o[off+i]=s/9|0}}
   return o}
-function captureRef(){if(!running)return;ref=grab();prev=ref;evaluated=true;lastBlob=null}
+function captureRef(){if(!running)return;ref=grab();prev=ref;evaluated=true;lastBlob=null;snapBefore()}
+function setRef(cur){ref=cur;snapBefore()}
 
 function diffMask(a,b,thr){ // changed pixels in the board area, in colour, compensating overall brightness per channel
   const n=PW*PH,off=[0,0,0];
@@ -648,21 +697,109 @@ function loop(t){
   if(moved>Math.max(3,maskCount*.0015)){lastMotion=now;evaluated=false;return}
   if(evaluated&&$("#autoRe").checked&&!S.turn.length&&now-lastMotion>2500&&now-lastAutoCheck>10000){driftCheck(false);return}
   if(evaluated||now-lastMotion<380)return;
+  if(waitingConfirm)return; // last turn still being read
   evaluated=true;
   const[m,c]=diffMask(ref,cur,thr);dbgMask=m;
   if(c<minPx){drawOverlay();return}
   // Turn finished? Any settled change now means the darts were pulled.
   if(c>maskCount*.3){if(driftCheck(true))return;setStatus("Board view changed a lot. Tap Board clear when it's settled.");setTimeout(()=>setStatus(""),2500);return}
-  if(S.turn.length>=3||turnState()!=="ok"){confirmTurn();ref=cur;beep(520);drawOverlay();return}
+  if(S.turn.length>=3||(!anyPending()&&turnState()!=="ok")){endTurn();setRef(cur);beep(520);drawOverlay();return}
   const comps=groupDarts(components(m).filter(p=>p.length>=3)).filter(p=>p.length>=minPx);
-  if(!comps.length){ref=cur;drawOverlay();return}
+  if(!comps.length){setRef(cur);drawOverlay();return}
   const room=3-S.turn.length;
   for(const px of comps.slice(0,room)){
     const[tx,ty]=tipOf(px);const vx=(tx+.5)*vid.videoWidth/PW,vy=(ty+.5)*vid.videoHeight/PH;
     const[bx,by]=apply(H,vx,vy);const seg=segmentAt(bx,by);
-    lastBlob={px,tip:[vx,vy]};addDart(seg,[vx,vy]);beep(seg.m===3?1175:seg.m===2?988:880);
+    lastBlob={px,tip:[vx,vy]};
+    if(aiReady()){const id=++dartSeq,shot=captureShot(px);addDart({n:0,m:1,pending:true,cv:seg,id},[vx,vy]);beep(700);aiRead(shot,id)}
+    else{addDart(seg,[vx,vy]);beep(seg.m===3?1175:seg.m===2?988:880)}
   }
-  ref=cur;drawOverlay();
+  setRef(cur);drawOverlay();
+}
+
+/* ---------- AI scoring ---------- */
+let dartSeq=0,waitingConfirm=false;
+const fc=document.createElement("canvas"),fctx=fc.getContext("2d");
+const bc=document.createElement("canvas"),bctx=bc.getContext("2d");
+const anyPending=()=>S.turn.some(d=>d.pending);
+function endTurn(){if(anyPending()){waitingConfirm=true;note("Reading the last dart before moving on…")}else{waitingConfirm=false;confirmTurn()}}
+function getKey(){try{return localStorage.getItem("ocheKey")||""}catch(e){return""}}
+function aiReady(){return !!getKey()&&$("#aiOn").checked}
+function refreshAI(){const k=!!getKey(),on=k&&$("#aiOn").checked;$("#aiTag").textContent=on?"AI ON":"AI OFF";$("#aiTag").classList.toggle("on",on);$("#aiSetup").hidden=k}
+$("#keySave").onclick=()=>{const k=$("#apiKey").value.trim();
+  if(!/^sk-ant-/.test(k)){$("#keyMsg").textContent="That doesn't look like an Anthropic API key. It should start with sk-ant-.";return}
+  try{localStorage.setItem("ocheKey",k)}catch(e){$("#keyMsg").textContent="This browser won't save the key. Turn off Private Browsing and try again.";return}
+  $("#apiKey").value="";$("#keyMsg").textContent="";refreshAI();toast("AI scoring is on")};
+$("#keyRemove").onclick=()=>{try{localStorage.removeItem("ocheKey")}catch(e){}refreshAI();toast("API key removed")};
+$("#aiOn").onchange=refreshAI;
+for(const id of["aiModel","aiEffort"]){try{const v=localStorage.getItem("oche_"+id);if(v)$("#"+id).value=v}catch(e){}$("#"+id).onchange=e=>{try{localStorage.setItem("oche_"+id,e.target.value)}catch(_){}}}
+
+function snapBefore(){if(!vid.videoWidth)return;bc.width=vid.videoWidth;bc.height=vid.videoHeight;bctx.drawImage(vid,0,0)}
+function cropJPEG(src,x,y,w,h,maxSide,mark,minSide){
+  const s=Math.max(Math.min(1,maxSide/Math.max(w,h)),(minSide||0)/Math.max(w,h)),c=document.createElement("canvas");c.width=Math.max(1,Math.round(w*s));c.height=Math.max(1,Math.round(h*s));
+  const g=c.getContext("2d");g.drawImage(src,x,y,w,h,0,0,c.width,c.height);
+  if(mark){g.strokeStyle="#ff00ff";g.lineWidth=Math.max(3,c.width/250);g.strokeRect((mark[0]-x)*s,(mark[1]-y)*s,(mark[2]-mark[0])*s,(mark[3]-mark[1])*s)}
+  return c.toDataURL("image/jpeg",.85).split(",")[1];
+}
+function captureShot(px){
+  const vw=vid.videoWidth,vh=vid.videoHeight;fc.width=vw;fc.height=vh;fctx.drawImage(vid,0,0);
+  const clampBox=(x0,y0,x1,y1)=>{x0=Math.max(0,Math.floor(x0));y0=Math.max(0,Math.floor(y0));x1=Math.min(vw,Math.ceil(x1));y1=Math.min(vh,Math.ceil(y1));return[x0,y0,Math.max(1,x1-x0),Math.max(1,y1-y0)]};
+  let X0=1e9,Y0=1e9,X1=-1e9,Y1=-1e9;
+  for(let a=0;a<360;a+=10){const t=a*Math.PI/180,[u,v]=apply(Hinv,230*Math.sin(t),-230*Math.cos(t));X0=Math.min(X0,u);Y0=Math.min(Y0,v);X1=Math.max(X1,u);Y1=Math.max(Y1,v)}
+  const c0=apply(Hinv,0,0),ct=apply(Hinv,0,-R.do),rad=Math.hypot(ct[0]-c0[0],ct[1]-c0[1]);
+  let x0=1e9,y0=1e9,x1=-1,y1=-1;for(const i of px){const x=i%PW,y=(i/PW)|0;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+  const sx=vw/PW,sy=vh/PH;x0*=sx;x1=(x1+1)*sx;y0*=sy;y1=(y1+1)*sy;
+  const pad=rad*.12,mark=[x0-pad,y0-pad,x1+pad,y1+pad];
+  const[bx,by,bw,bh]=clampBox(X0,Y0,X1,Y1);
+  const board=cropJPEG(fc,bx,by,bw,bh,1100,mark);
+  const side=Math.max(Math.max(x1-x0,y1-y0)*2.2,rad*.7),cx=(x0+x1)/2,cy=(y0+y1)/2;
+  const[zx,zy,zw,zh]=clampBox(cx-side/2,cy-side/2,cx+side/2,cy+side/2);
+  return{board,after:cropJPEG(fc,zx,zy,zw,zh,700,null,520),before:bc.width?cropJPEG(bc,zx,zy,zw,zh,700,null,520):null};
+}
+const AI_PROMPT=`You are an expert darts referee scoring a standard steel-tip dartboard from a phone camera.
+Sectors clockwise from the top: 20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5. Use the numbers printed around the board in the first image to orient yourself.
+The magenta box in the first image marks the ONE dart that has just landed. Other darts may already be in the board: ignore them. The close-ups show that area before and after it landed, so the new dart is whatever appears in the "after" close-up but not the "before" one.
+Score only the point where the new dart's TIP enters the board. The camera sees the board at an angle, so the barrel and flight stick out towards the camera and overlap other segments. Follow the barrel down to where it meets the board surface and judge that point. Look at the wires either side of that point.
+Rings: the thin outer ring is a double, the thin inner ring is a treble, the red centre is the bull (50), the green ring around it is 25, and anything outside the outer double wire is a miss.
+Reply with only JSON, nothing else: {"dart":"T20","confidence":"high"}
+dart is one of: S1–S20, D1–D20, T1–T20, SB (25), DB (bull), MISS, or NONE if there is no new dart in the box. confidence is high, medium or low.`;
+function parseCode(code){code=String(code||"").toUpperCase().replace(/\s+/g,"");
+  if(/^(DB|BULL|D25|50|IB)$/.test(code))return{n:25,m:2};
+  if(/^(SB|OB|25|S25)$/.test(code))return{n:25,m:1};
+  if(/^(MISS|M|0|OUT)$/.test(code))return{n:0,m:1};
+  const r=code.match(/^([SDT])?(\d{1,2})$/);if(!r)return null;const n=+r[2];if(n<1||n>20)return null;
+  return{n,m:r[1]==="D"?2:r[1]==="T"?3:1};
+}
+function segPoint(d){ // where to draw the marker for a dart Claude scored
+  if(d.n===0)return null;if(d.n===25)return apply(Hinv,0,d.m===2?0:-11);
+  const t=ORDER.indexOf(d.n)*18*Math.PI/180,r=d.m===3?103:d.m===2?166:135;return apply(Hinv,r*Math.sin(t),-r*Math.cos(t));
+}
+async function aiRead(shot,id){
+  const img=d=>({type:"image",source:{type:"base64",media_type:"image/jpeg",data:d}});
+  const content=[{type:"text",text:"Whole board, just after the dart landed:"},img(shot.board)];
+  if(shot.before)content.push({type:"text",text:"Close-up BEFORE the dart landed:"},img(shot.before));
+  content.push({type:"text",text:"Close-up AFTER the dart landed:"},img(shot.after),{type:"text",text:AI_PROMPT});
+  let code=null,conf="low",err=null;
+  try{
+    const res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"content-type":"application/json","x-api-key":getKey(),"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
+      body:JSON.stringify({model:$("#aiModel").value,max_tokens:4000,output_config:{effort:$("#aiEffort").value},messages:[{role:"user",content}]})});
+    if(!res.ok){const t=await res.text().catch(()=>"");
+      err=res.status===401?"Claude didn't accept the API key. Check it in Settings.":res.status===429?"Too many requests to Claude. Slow down a little.":res.status===400&&/credit/i.test(t)?"Your Anthropic account is out of credit.":"Claude couldn't read the dart (error "+res.status+").";}
+    else{const j=await res.json();const text=(j.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("\n");
+      const m=text.match(/\{[^{}]*"dart"[^{}]*\}/g);if(m){try{const o=JSON.parse(m[m.length-1]);code=String(o.dart||"");conf=String(o.confidence||"low").toLowerCase()}catch(e){}}
+      if(code===null)err="Claude's answer couldn't be read.";}
+  }catch(e){err="Couldn't reach Claude. Check your internet connection."}
+  resolveDart(id,code,conf,err);
+}
+function resolveDart(id,code,conf,err){
+  const i=S.turn.findIndex(x=>x.id===id);if(i<0)return;const d=S.turn[i];
+  if(!err&&String(code).toUpperCase()==="NONE"){S.turn.splice(i,1);toast("No new dart found there. Add it below if it's missing.")}
+  else{const p=err?null:parseCode(code);
+    if(p){d.n=p.n;d.m=p.m;d.low=conf==="low";d.pt=segPoint(p)}
+    else{d.n=d.cv.n;d.m=d.cv.m;d.low=true;toast(err||"Claude's answer couldn't be read. Check this dart.")}
+    delete d.pending;beep(d.m===3?1175:d.m===2?988:880);if(d.low&&!err)toast("Claude isn't sure about "+lab(d)+". Tap it to fix if wrong.")}
+  renderTray();afterDart();
+  if(waitingConfirm&&!anyPending()){waitingConfirm=false;confirmTurn();captureRef()}
 }
 
 /* ---------- overlay ---------- */
@@ -687,7 +824,7 @@ function drawOverlay(){
   S.turn.forEach((d,i)=>{if(!d.pt)return;const x=d.pt[0]*k,y=d.pt[1]*kk;
     octx.fillStyle=d.m===3?"#d2352b":d.m===2?"#2f9e5b":d.n===25?"#e7b44c":"#efe6d2";
     octx.strokeStyle="#000";octx.lineWidth=2*dpr;octx.beginPath();octx.arc(x,y,6*dpr,0,7);octx.fill();octx.stroke();
-    octx.fillStyle="#fff";octx.font=`800 ${15*dpr}px "Big Shoulders Display",Impact,sans-serif`;octx.strokeText(lab(d),x,y-15*dpr);octx.fillText(lab(d),x,y-15*dpr)});
+    octx.fillStyle="#fff";octx.font=`800 ${15*dpr}px "Big Shoulders Display",Impact,sans-serif`;const tl=d.pending?"…":lab(d);octx.strokeText(tl,x,y-15*dpr);octx.fillText(tl,x,y-15*dpr)});
 }
 function drawBoard(Hi,k,kk,dpr,col,lw){
   const P=(x,y)=>{const[u,v]=apply(Hi,x,y);return[u*k,v*kk]};
@@ -699,7 +836,7 @@ function drawBoard(Hi,k,kk,dpr,col,lw){
 }
 $("#dbg").onchange=drawOverlay;
 
-renderTray();renderHist();
+renderTray();renderHist();refreshAI();
 </script>
 </body>
 </html>

@@ -97,6 +97,22 @@ summary{cursor:pointer;font:600 13px var(--body);color:var(--muted)}
 .hist{font:500 13px var(--mono);display:flex;flex-direction:column;gap:4px;margin-top:8px;max-height:180px;overflow:auto}
 .hist div{display:flex;justify-content:space-between;gap:8px}
 .tips{font-size:13px;color:var(--muted);line-height:1.5;margin:8px 0 0;padding-left:18px}
+.gamebar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.gb{display:flex;flex-direction:column;gap:3px;min-width:0}
+.gb select{width:100%;min-width:0;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:9px 8px;font:600 15px var(--body)}
+.winbox{position:fixed;inset:0;z-index:20;background:rgba(8,14,11,.82);display:flex;align-items:center;justify-content:center;padding:calc(16px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+#confetti{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.wincard{position:relative;width:100%;max-width:400px;background:var(--panel);border:2px solid var(--gold);border-radius:18px;padding:22px 18px 18px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;box-shadow:0 20px 60px #000a}
+.winkick{font:700 12px var(--body);letter-spacing:.18em;text-transform:uppercase;color:var(--gold)}
+.wincard h2{margin:0;font-family:var(--display);font-weight:800;font-size:34px;line-height:1.05;text-transform:uppercase;letter-spacing:.02em;text-wrap:balance}
+.winout{font-family:var(--display);font-weight:800;font-size:84px;line-height:.95;color:var(--green);font-variant-numeric:tabular-nums}
+.winstats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%;margin:4px 0 0}
+.winstats div{background:#22362e;border-radius:10px;padding:8px 4px}
+.winstats dt{font:600 10px var(--body);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.winstats dd{margin:2px 0 0;font-family:var(--display);font-weight:800;font-size:26px;font-variant-numeric:tabular-nums}
+.winscore{margin:0;color:var(--muted);font-size:14px}
+.wincard .btn{width:100%}
+@media (prefers-reduced-motion:no-preference){.wincard{animation:winIn .45s cubic-bezier(.2,1.4,.4,1)}@keyframes winIn{from{transform:scale(.85);opacity:0}}}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--gold);color:#1a1408;font:700 16px var(--body);padding:12px 18px;border-radius:999px;box-shadow:0 6px 24px #0008;z-index:5;text-align:center;max-width:90vw}
 </style>
 </head>
@@ -106,7 +122,7 @@ summary{cursor:pointer;font:600 13px var(--body);color:var(--muted)}
     <h1>Oche <span class="live" id="liveTag">OFF</span> <span class="live" id="aiTag">AI OFF</span></h1>
     <div style="display:flex;gap:6px">
       <button class="ghost" id="calBtn" type="button">Calibrate</button>
-      <button class="ghost" id="newGame" type="button">New leg</button>
+      <button class="ghost" id="newGame" type="button">New game</button>
     </div>
   </header>
 
@@ -142,6 +158,12 @@ summary{cursor:pointer;font:600 13px var(--body);color:var(--muted)}
     <button class="btn primary" id="confirmBtn" type="button">Next player</button>
   </div>
 
+  <div class="gamebar">
+    <label class="gb" for="startSel"><span class="lbl">Game</span><select id="startSel"><option>101</option><option>301</option><option selected>501</option><option>701</option><option>1001</option></select></label>
+    <label class="gb" for="outSel"><span class="lbl">Finish</span><select id="outSel"><option value="double">Double out</option><option value="single">Straight out</option></select></label>
+    <label class="gb" for="matchSel"><span class="lbl">Match</span><select id="matchSel"><option value="1">Single leg</option><option value="2">Best of 3</option><option value="3">Best of 5</option><option value="4">Best of 7</option></select></label>
+  </div>
+
   <section class="players" id="players"></section>
 
   <section class="tray" aria-label="Current turn">
@@ -167,10 +189,8 @@ summary{cursor:pointer;font:600 13px var(--body);color:var(--muted)}
   <details>
     <summary>Settings &amp; history</summary>
     <div class="set">
-      <label for="startSel" class="lbl">Start</label>
-      <select id="startSel"><option>501</option><option>301</option><option>701</option></select>
-      <label for="outSel" class="lbl">Finish</label>
-      <select id="outSel"><option value="double">Double out</option><option value="single">Straight out</option></select>
+      <label for="callOn" class="lbl">Caller voice</label>
+      <input type="checkbox" id="callOn" checked>
       <label for="nSel" class="lbl">Players</label>
       <select id="nSel"><option>1</option><option selected>2</option><option>3</option><option>4</option></select>
       <label for="sens" class="lbl">Sensitivity</label>
@@ -204,6 +224,21 @@ summary{cursor:pointer;font:600 13px var(--body);color:var(--muted)}
   </details>
 </div>
 <div class="toast" id="toast" hidden></div>
+<div class="winbox" id="winBox" hidden role="dialog" aria-modal="true" aria-labelledby="winTitle">
+  <canvas id="confetti"></canvas>
+  <div class="wincard">
+    <div class="winkick" id="winKick">Game shot</div>
+    <h2 id="winTitle">Player 1 wins the leg</h2>
+    <div class="winout" id="winOut">D16</div>
+    <dl class="winstats">
+      <div><dt>Checkout</dt><dd id="wsCo">32</dd></div>
+      <div><dt>Darts</dt><dd id="wsDarts">18</dd></div>
+      <div><dt>3-dart avg</dt><dd id="wsAvg">83.5</dd></div>
+    </dl>
+    <p class="winscore" id="winScore"></p>
+    <button class="btn primary" id="winNext" type="button">Next leg</button>
+  </div>
+</div>
 
 <script>
 "use strict";
@@ -389,9 +424,9 @@ function autoDetect(px,w,h,scale,dbg){
 
 /* ---------- game state ---------- */
 const $=s=>document.querySelector(s);
-const S={start:501,out:"double",players:[{name:"Player 1",rem:501,legs:0,darts:0,scored:0},{name:"Player 2",rem:501,legs:0,darts:0,scored:0}],cur:0,turn:[],sel:null,mult:1,hist:[],cal:null};
+const S={start:501,out:"double",players:[{name:"Player 1",rem:501,legs:0,darts:0,scored:0},{name:"Player 2",rem:501,legs:0,darts:0,scored:0}],cur:0,turn:[],sel:null,mult:1,hist:[],cal:null,bestOf:1,starter:0};
 try{const s=JSON.parse(localStorage.getItem("ocheLive")||"null");if(s&&s.players)Object.assign(S,s,{turn:[],sel:null,mult:1})}catch(e){}
-const save=()=>{try{localStorage.setItem("ocheLive",JSON.stringify({start:S.start,out:S.out,players:S.players,cur:S.cur,hist:S.hist.slice(-60),cal:S.cal}))}catch(e){}};
+const save=()=>{try{localStorage.setItem("ocheLive",JSON.stringify({start:S.start,out:S.out,players:S.players,cur:S.cur,hist:S.hist.slice(-60),cal:S.cal,bestOf:S.bestOf,starter:S.starter}))}catch(e){}};
 const val=d=>d.n===0?0:d.n*d.m;
 const lab=d=>d.n===0?"Miss":d.n===25?(d.m===2?"Bull":"25"):(["","","D","T"][d.m]+d.n);
 
@@ -413,7 +448,7 @@ function renderPlayers(){
     const co=live>0?checkout(live,i===S.cur?3-S.turn.length:3):"";
     const avg=p.darts?(p.scored/p.darts*3).toFixed(1):"–";
     const el=document.createElement("div");el.className="pl"+(i===S.cur?" on":"");
-    el.innerHTML=`<input id="pname${i}" aria-label="Player name" maxlength="16"><span class="legs">Legs ${p.legs}</span><span class="rem">${live<0?"BUST":live}</span><span class="co">${co?"Out: "+co:""}</span><span class="meta"><span>3-dart avg</span><span>${avg}</span></span>`;
+    el.innerHTML=`<input id="pname${i}" aria-label="Player name" maxlength="16"><span class="legs">${S.bestOf>1?`Legs ${p.legs}/${S.bestOf}`:""}</span><span class="rem">${live<0?"BUST":live}</span><span class="co">${co?"Out: "+co:""}</span><span class="meta"><span>3-dart avg</span><span>${avg}</span></span>`;
     const inp=el.querySelector("input");inp.value=p.name;
     inp.oninput=()=>{p.name=inp.value||("Player "+(i+1));save();$("#turnLbl").textContent=S.players[S.cur].name+" to throw"};
     box.appendChild(el);
@@ -444,8 +479,8 @@ function turnState(){
 }
 function afterDart(){
   const st=turnState();
-  if(st==="bust")note("Bust. Pull your darts for the next player.",true);
-  else if(st==="win")note("Checkout! Pull your darts to finish the leg.");
+  if(st==="bust"){const p=S.players[S.cur],live=p.rem-S.turn.reduce((x,d)=>x+val(d),0);note(live===0?"Bust: you have to finish on a double. Pull your darts for the next player.":"Bust. Pull your darts for the next player.",true)}
+  else if(st==="win"&&!anyPending()){waitingConfirm=false;confirmTurn();return}
   else if(anyPending())note("Claude is reading the dart…");
   else if(S.turn.length>=3)note("Turn done. Pull your darts and step clear.");
   else note(`Watching for dart ${S.turn.length+1}…`);
@@ -460,9 +495,9 @@ function confirmTurn(){
   if(!S.turn.length){S.cur=(S.cur+1)%S.players.length;renderTray();note(`Watching for ${S.players[S.cur].name}'s first dart…`);return}
   const p=S.players[S.cur];const sum=S.turn.reduce((a,d)=>a+val(d),0);const st=turnState();
   S.hist.push({who:p.name,darts:S.turn.map(lab).join(" "),score:sum,bust:st==="bust"});
-  p.darts+=S.turn.length;
-  if(st!=="bust"){p.scored+=sum;p.rem-=sum}
-  if(st==="win"){p.legs++;toast(p.name+" wins the leg!");S.players.forEach(q=>q.rem=S.start);S.hist.push({who:"—",darts:"New leg",score:""})}
+  p.darts+=S.turn.length;p.legDarts=(p.legDarts||0)+S.turn.length;
+  if(st!=="bust"){p.scored+=sum;p.legScored=(p.legScored||0)+sum;p.rem-=sum}
+  if(st==="win"){const last=S.turn[S.turn.length-1];S.turn=[];S.sel=null;winLeg(p,last,sum);return}
   else{if(sum===180)toast("ONE HUNDRED AND EIGHTY!");else if(st==="bust")toast("Bust");S.cur=(S.cur+1)%S.players.length}
   S.turn=[];S.sel=null;save();renderTray();renderHist();
   note(`Watching for ${S.players[S.cur].name}'s first dart…`);
@@ -479,11 +514,13 @@ $("#undoBtn").onclick=()=>{S.turn.pop();S.sel=null;renderTray();afterDart()};
 $("#missBtn").onclick=()=>addDart({n:0,m:1});
 $("#confirmBtn").onclick=()=>{endTurn();captureRef()};
 $("#resetRefBtn").onclick=()=>{captureRef();toast("Board view reset")};
-$("#newGame").onclick=()=>{S.players.forEach(p=>{p.rem=S.start;p.darts=0;p.scored=0});S.turn=[];S.cur=0;S.hist=[];save();renderTray();renderHist();captureRef();note("New leg. Watching for the first dart…")};
-$("#startSel").value=String(S.start);$("#outSel").value=S.out;$("#nSel").value=String(S.players.length);
-$("#startSel").onchange=e=>{S.start=+e.target.value;$("#newGame").click()};
+$("#newGame").onclick=()=>{newMatch();toast("New game: "+S.start+(S.bestOf>1?", best of "+(S.bestOf*2-1):""))};
+function newMatch(){S.players.forEach(p=>{p.rem=S.start;p.darts=0;p.scored=0;p.legs=0;p.legDarts=0;p.legScored=0});S.turn=[];S.cur=0;S.starter=0;S.hist=[];waitingConfirm=false;save();renderTray();renderHist();captureRef();note(`${S.players[0].name} to throw first. Watching for the first dart…`)}
+$("#startSel").value=String(S.start);$("#outSel").value=S.out;$("#nSel").value=String(S.players.length);$("#matchSel").value=String(S.bestOf||1);
+$("#matchSel").onchange=e=>{S.bestOf=+e.target.value;newMatch()};
+$("#startSel").onchange=e=>{S.start=+e.target.value;newMatch()};
 $("#outSel").onchange=e=>{S.out=e.target.value;save();renderTray()};
-$("#nSel").onchange=e=>{const n=+e.target.value;while(S.players.length<n)S.players.push({name:"Player "+(S.players.length+1),rem:S.start,legs:0,darts:0,scored:0});S.players.length=n;S.cur=0;$("#newGame").click()};
+$("#nSel").onchange=e=>{const n=+e.target.value;while(S.players.length<n)S.players.push({name:"Player "+(S.players.length+1),rem:S.start,legs:0,darts:0,scored:0});S.players.length=n;newMatch()};
 
 /* ---------- camera + vision ---------- */
 const vid=$("#vid"),ov=$("#ov"),octx=ov.getContext("2d");
@@ -701,6 +738,7 @@ function loop(t){
   evaluated=true;
   const[m,c]=diffMask(ref,cur,thr);dbgMask=m;
   if(c<minPx){drawOverlay();return}
+  if(winOpen||awaitClear){setRef(cur);if(winOpen)absorbed=true;awaitClear=false;drawOverlay();return}
   // Turn finished? Any settled change now means the darts were pulled.
   if(c>maskCount*.3){if(driftCheck(true))return;setStatus("Board view changed a lot. Tap Board clear when it's settled.");setTimeout(()=>setStatus(""),2500);return}
   if(S.turn.length>=3||(!anyPending()&&turnState()!=="ok")){endTurn();setRef(cur);beep(520);drawOverlay();return}
@@ -715,6 +753,43 @@ function loop(t){
     else{addDart(seg,[vx,vy]);beep(seg.m===3?1175:seg.m===2?988:880)}
   }
   setRef(cur);drawOverlay();
+}
+
+/* ---------- winning a leg / match ---------- */
+let winOpen=false,absorbed=false,awaitClear=false,matchOver=false;
+function winLeg(p,last,checkoutPts){
+  p.legs++;matchOver=p.legs>=S.bestOf;
+  $("#winKick").textContent=S.out==="double"?"Game shot · double out":"Game shot";
+  $("#winTitle").textContent=`${p.name} wins the ${matchOver&&S.bestOf>1?"match":S.bestOf>1?"leg":"game"}`;
+  $("#winOut").textContent=lab(last);$("#winOut").style.color=last.m===2||last.n===25?"var(--green)":"var(--gold)";
+  $("#wsCo").textContent=checkoutPts;$("#wsDarts").textContent=p.legDarts||0;
+  $("#wsAvg").textContent=p.legDarts?(p.legScored/p.legDarts*3).toFixed(1):"–";
+  $("#winScore").textContent=S.bestOf>1?"Legs: "+S.players.map(q=>`${q.name} ${q.legs}`).join(" · "):`${S.start} · ${S.out==="double"?"double out":"straight out"}`;
+  $("#winNext").textContent=matchOver?"New game":"Next leg";
+  S.hist.push({who:p.name,darts:matchOver&&S.bestOf>1?"Wins the match":"Wins the leg",score:checkoutPts});
+  // set up the next leg; the player who started this leg goes second next time
+  S.players.forEach(q=>{q.rem=S.start;q.legDarts=0;q.legScored=0});
+  S.starter=(S.starter+1)%S.players.length;S.cur=S.starter;
+  save();renderTray();renderHist();
+  winOpen=true;absorbed=false;$("#winBox").hidden=false;$("#winNext").focus();
+  fanfare();confetti();
+  if($("#callOn").checked){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(`Game shot, and the ${matchOver&&S.bestOf>1?"match":"leg"}, ${p.name}!`);u.rate=.95;speechSynthesis.speak(u)}catch(e){}}
+}
+$("#winNext").onclick=()=>{
+  $("#winBox").hidden=true;winOpen=false;
+  // darts still in the board? ignore the change when they're pulled out
+  awaitClear=!absorbed;if(running){ref=grab();prev=ref;evaluated=true}
+  if(matchOver){matchOver=false;newMatch();awaitClear=!absorbed}
+  else note(`New leg. ${S.players[S.cur].name} to throw first.`);
+};
+function fanfare(){[523,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f),i*130))}
+function confetti(){
+  if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+  const c=$("#confetti"),g=c.getContext("2d"),dpr=window.devicePixelRatio||1;c.width=innerWidth*dpr;c.height=innerHeight*dpr;
+  const cols=["#d2352b","#2f9e5b","#e7b44c","#efe6d2"],P=Array.from({length:140},()=>({x:Math.random()*c.width,y:-Math.random()*c.height*.5,vx:(Math.random()-.5)*3*dpr,vy:(2+Math.random()*4)*dpr,r:Math.random()*6.3,vr:(Math.random()-.5)*.3,w:(5+Math.random()*6)*dpr,h:(8+Math.random()*8)*dpr,c:cols[Math.random()*4|0]}));
+  const t0=performance.now();(function f(t){g.clearRect(0,0,c.width,c.height);if(t-t0>3500||!winOpen)return;
+    for(const p of P){p.x+=p.vx;p.y+=p.vy;p.vy+=.04*dpr;p.r+=p.vr;g.save();g.translate(p.x,p.y);g.rotate(p.r);g.fillStyle=p.c;g.fillRect(-p.w/2,-p.h/2,p.w,p.h);g.restore()}
+    requestAnimationFrame(f)})(t0);
 }
 
 /* ---------- AI scoring ---------- */
@@ -799,7 +874,7 @@ function resolveDart(id,code,conf,err){
     else{d.n=d.cv.n;d.m=d.cv.m;d.low=true;toast(err||"Claude's answer couldn't be read. Check this dart.")}
     delete d.pending;beep(d.m===3?1175:d.m===2?988:880);if(d.low&&!err)toast("Claude isn't sure about "+lab(d)+". Tap it to fix if wrong.")}
   renderTray();afterDart();
-  if(waitingConfirm&&!anyPending()){waitingConfirm=false;confirmTurn();captureRef()}
+  if(waitingConfirm&&!anyPending()){waitingConfirm=false;if(S.turn.length)confirmTurn();captureRef()}
 }
 
 /* ---------- overlay ---------- */

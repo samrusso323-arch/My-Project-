@@ -98,6 +98,7 @@ h1{margin:0;font:800 26px/1 var(--display);letter-spacing:.03em;text-transform:u
 .micbtn{width:88px;height:88px;border-radius:50%;border:0;background:var(--red);display:grid;place-items:center;box-shadow:0 6px 18px #0007}
 .micbtn svg{width:38px;height:38px}
 .micbtn.on{background:var(--green)}
+.micbtn.tap{background:var(--gold)}
 @media (prefers-reduced-motion:no-preference){.micbtn.on{animation:ring 1.4s ease-out infinite}@keyframes ring{0%{box-shadow:0 0 0 0 rgba(47,158,91,.6)}100%{box-shadow:0 0 0 22px rgba(47,158,91,0)}}}
 .heard{display:flex;flex-direction:column;gap:4px}
 .heard b{font:700 17px var(--body)}
@@ -112,10 +113,9 @@ h1{margin:0;font:800 26px/1 var(--display);letter-spacing:.03em;text-transform:u
     <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3" fill="#fff"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
   </button>
   <div class="heard">
-    <b id="micState">Tap the mic once, then just talk</b>
+    <b id="micState">Mic off. Tap to start listening</b>
     <span class="said" id="said">Say all three darts after you throw, like "20, 20, 20" or "treble 20, double 16"</span>
     <span class="res" id="res"></span>
-    <label class="tog"><input type="checkbox" id="handsFree">Keep listening between turns</label>
   </div>
 </section>
 
@@ -181,7 +181,7 @@ summary{cursor:pointer;font:600 15px var(--body)}
     <select id="nSel"><option>1</option><option selected>2</option><option>3</option><option>4</option></select>
     <label class="lbl" for="bigSel">Longer game</label>
     <select id="bigSel"><option value="">Choose…</option><option value="1001">1001</option></select>
-    <label class="lbl" for="callOn">Caller voice</label>
+    <label class="lbl" for="callOn">Caller voice (can confuse the mic)</label>
     <input type="checkbox" id="callOn" checked>
     <label class="lbl" for="gapSel">Wait after you stop talking</label>
     <select id="gapSel"><option value="800">Short (0.8 s)</option><option value="1200">Normal (1.2 s)</option><option value="1800">Long (1.8 s)</option></select>
@@ -350,10 +350,10 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const newPlayer=(name,start)=>({name,rem:start,legs:0,scored:0,darts:0,legScored:0,legDarts:0,t180:0,t140:0,t100:0,best:0,hiOut:0,legBest:0,last:null});
 let G={v:2,start:501,out:"double",bestOf:1,players:[newPlayer("Player 1",501),newPlayer("Player 2",501)],cur:0,starter:0,log:[],turn:[]};
-const P={call:true,lang:"en-AU",hands:true,gap:1200};
+const P={call:false,lang:"en-AU",gap:1200,v:3};
 try{const s=JSON.parse(localStorage.getItem("ocheCaller")||"null");
   if(s&&s.G&&s.G.players){G=s.G;if(!Array.isArray(G.turn))G.turn=[];G.v=2}
-  if(s&&s.P){Object.assign(P,s.P);if(!s.P.gap){P.hands=true;P.gap=1200}}}catch(e){}
+  if(s&&s.P){Object.assign(P,s.P);if(!s.P.gap)P.gap=1200;if(s.P.v!==3){P.call=false;P.v=3}}}catch(e){}
 const save=()=>{try{localStorage.setItem("ocheCaller",JSON.stringify({G,P}))}catch(e){}};
 let undoStack=[];
 const snap=()=>{undoStack.push(JSON.stringify(G));if(undoStack.length>150)undoStack.shift()};
@@ -369,7 +369,9 @@ function say(text){
   if(!P.call||!("speechSynthesis" in window))return;
   try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.rate=1;
     const vs=speechSynthesis.getVoices(),v=vs.find(v=>/en[-_]GB/i.test(v.lang))||vs.find(v=>/^en/i.test(v.lang));if(v)u.voice=v;
-    speaking=true;pauseMic();u.onend=u.onerror=()=>{speaking=false;resumeMic()};speechSynthesis.speak(u)}catch(e){speaking=false}
+    speaking=true;clearTimeout(quiet);
+    const done=()=>{if(!speaking)return;speaking=false;setTimeout(()=>{consumed=norm(lastFull)},350)};
+    u.onend=u.onerror=done;setTimeout(done,Math.min(6000,1200+text.length*70));speechSynthesis.speak(u)}catch(e){speaking=false}
 }
 
 /* ---------- scoring, one dart at a time ---------- */
@@ -471,49 +473,64 @@ function handle(alts,heardText){
   if(best.type==="new"){askNew("Start a new game? This game's scores will be cleared.",()=>{});return}
   if(best.type==="bust"){snap();endTurn(true,"Bust");return}
   if(best.type==="end"){if(!G.turn.length){result("No darts yet this turn. Say a dart, or \"miss\".","err");return}snap();endTurn(false);return}
-  addDarts(best.darts);
+  // more darts than this turn has room for: fill this turn, carry the rest to the next player (up to two turns' worth)
+  let ds=best.darts.slice(0,6);
+  while(ds.length&&!winOpen){const room=3-G.turn.length,chunk=ds.slice(0,room);ds=ds.slice(room);addDarts(chunk);}
 }
 
-/* ---------- microphone ---------- */
-// iPhone dictation hands over words in pieces as you pause. Keep listening, build the whole phrase,
-// and only score it once you've stopped talking for a moment (the "wait" setting).
+/* ---------- microphone: always on ---------- */
+// One listening session runs the whole time. The phone keeps adding words to its transcript;
+// after a short pause the NEW words are scored, and remembered as done so they are never scored twice.
+// The app never switches the mic off itself. If the phone drops it, it starts again, or asks for one tap.
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-let rec=null,listening=false,want=false,paused=false,speaking=false,phrase="",quiet=null,wake=null;
-function micUI(){$("#micBtn").classList.toggle("on",listening||want);
-  $("#micState").textContent=listening?"Listening… say your darts":want?"Listening…":"Tap the mic once, then just talk"}
-// join recognition pieces into one phrase; some phones resend the whole phrase each time, others send only the new words
-function joinPieces(pieces){let text="";for(const raw of pieces){const s=raw.trim().replace(/\s+/g," ");if(!s)continue;
-  const a=text.toLowerCase(),n=s.toLowerCase();
-  if(!text)text=s;
-  else if(n===a||n.startsWith(a+" "))text=s;          // the phone resent the whole phrase so far
-  else if(a.endsWith(" "+n)||a===n)continue;          // a piece we already have
-  else text=text+" "+s}return text}
-function finishPhrase(){clearTimeout(quiet);quiet=null;const t=phrase.trim();phrase="";if(!P.hands)want=false;if(t)handle([t],t)}
+let rec=null,live=false,starting=false,want=false,speaking=false,sessionId=0,consumed="",lastFull="",quiet=null,wake=null,tapNeeded=false,failCount=0;
+const norm=t=>String(t).toLowerCase().replace(/[^a-z0-9]+/g,"");
+// the part of `full` after the first n letters/digits
+function after(full,n){let c=0,i=0;while(i<full.length&&c<n){if(/[a-z0-9]/i.test(full[i]))c++;i++}return full.slice(i).trim()}
+function freshWords(full){const f=norm(full);if(f.length<=consumed.length)return"";return after(full,consumed.length)}
+// join recognition pieces into one transcript; some phones resend everything each time, others send only new words
+function joinPieces(pieces){let text="";for(const raw of pieces){const t=raw.trim().replace(/\s+/g," ");if(!t)continue;
+  const a=text.toLowerCase(),n=t.toLowerCase();
+  if(!text)text=t;else if(n===a||n.startsWith(a+" "))text=t;else if(a.endsWith(" "+n))continue;else text=text+" "+t}return text}
+function micUI(){
+  const b=$("#micBtn");b.classList.toggle("on",live);b.classList.toggle("tap",want&&!live&&tapNeeded);
+  $("#micState").textContent=live?"Listening. Just say your darts":want?(tapNeeded?"Tap the mic to keep listening":"Starting the mic…"):"Mic off. Tap to start listening";
+}
+function onSpeech(full){
+  lastFull=full;if(speaking)return;
+  const fresh=freshWords(full);$("#said").textContent=fresh?`Hearing: "${fresh}"`:$("#said").textContent;
+  clearTimeout(quiet);if(fresh)quiet=setTimeout(commit,P.gap||1200);
+}
+function commit(){
+  clearTimeout(quiet);quiet=null;
+  const fresh=freshWords(lastFull);consumed=norm(lastFull);
+  if(fresh&&!speaking)handle([fresh],fresh);
+}
 function micStart(){
   if(!SR){result("This browser can't listen. Open the page in Safari.","err");want=false;micUI();return}
-  if(listening||speaking)return;
-  rec=new SR();rec.lang=P.lang;rec.interimResults=true;rec.continuous=true;rec.maxAlternatives=1;phrase="";
-  rec.onstart=()=>{listening=true;micUI()};
-  rec.onresult=e=>{const pieces=[];for(let i=0;i<e.results.length;i++)pieces.push(e.results[i][0].transcript);
-    phrase=joinPieces(pieces);$("#said").textContent=`Hearing: "${phrase}"`;
-    clearTimeout(quiet);quiet=setTimeout(()=>{try{rec.stop()}catch(_){finishPhrase()}},P.gap||1200)};
-  rec.onerror=e=>{
-    if(e.error==="not-allowed"||e.error==="service-not-allowed"){want=false;result("The microphone is blocked. In iPhone Settings turn on Siri & Dictation, and let Safari use the microphone. Then tap the mic again.","err")}
-    else if(e.error==="audio-capture"){want=false;result("Another app is using the microphone. Close it and tap the mic again.","err")}
-    else if(e.error!=="no-speech"&&e.error!=="aborted")result("Couldn't hear that clearly. Try again.","err")};
-  rec.onend=()=>{listening=false;finishPhrase();
-    if(want&&!paused&&!speaking)setTimeout(()=>{if(want&&!listening&&!paused&&!speaking)micStart()},250);
-    else if(!want)micUI();micUI()};
-  try{rec.start()}catch(e){listening=false;micUI()}
+  if(live||starting)return;
+  starting=true;const id=++sessionId;consumed="";lastFull="";
+  try{rec=new SR()}catch(e){starting=false;tapNeeded=true;micUI();return}
+  rec.lang=P.lang;rec.continuous=true;rec.interimResults=true;rec.maxAlternatives=1;
+  rec.onstart=()=>{if(id!==sessionId)return;starting=false;live=true;tapNeeded=false;failCount=0;micUI()};
+  rec.onresult=e=>{if(id!==sessionId)return;const pieces=[];for(let i=0;i<e.results.length;i++)pieces.push(e.results[i][0].transcript);onSpeech(joinPieces(pieces))};
+  rec.onerror=e=>{if(id!==sessionId)return;
+    if(e.error==="not-allowed"||e.error==="service-not-allowed"){want=false;result("The microphone is blocked. In iPhone Settings turn on Siri & Dictation, and let Safari use the microphone. Then tap the mic.","err")}
+    else if(e.error==="audio-capture"){want=false;result("Another app is using the microphone. Close it, then tap the mic.","err")}};
+  rec.onend=()=>{if(id!==sessionId)return;live=false;starting=false;commit();micUI();
+    if(want)setTimeout(()=>{if(want&&!live&&!starting){failCount++;micStart()}},200)};
+  try{rec.start()}catch(e){starting=false;tapNeeded=true;micUI();return}
+  // if the phone won't start listening without a tap, say so clearly
+  setTimeout(()=>{if(id===sessionId&&!live&&want){starting=false;tapNeeded=true;micUI()}},2500);
 }
-function pauseMic(){paused=true;if(listening&&rec){try{rec.abort()}catch(e){}}}
-function resumeMic(){paused=false;if(want&&!listening)setTimeout(micStart,250)}
+// safety net: while the mic should be on, make sure it is
+setInterval(()=>{if(want&&!live&&!starting&&!tapNeeded&&document.visibilityState==="visible")micStart();if(failCount>4&&!live&&want){tapNeeded=true;micUI()}},3000);
 async function keepAwake(){try{if("wakeLock" in navigator&&!wake){wake=await navigator.wakeLock.request("screen");wake.addEventListener("release",()=>{wake=null})}}catch(e){}}
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&want){keepAwake();if(!listening)micStart()}});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&want){keepAwake();if(!live)micStart()}});
 $("#micBtn").onclick=()=>{
-  if(want){want=false;try{rec&&rec.stop()}catch(e){}micUI();result("Mic off. Tap it to start listening again.","ok");return}
-  want=P.hands;if(!P.hands)want=true;micStart();keepAwake();micUI();
-  if(P.hands)result("Listening. Say your darts after each throw, like \"20, 20, 20\".","ok");
+  if(want&&live){want=false;sessionId++;try{rec&&rec.abort()}catch(e){}live=false;micUI();result("Mic off. Tap it to start listening again.","ok");return}
+  want=true;tapNeeded=false;failCount=0;live=false;starting=false;micStart();keepAwake();micUI();
+  result("Listening. Say your darts after each throw, like \"60, 40, 19\".","ok");
 };
 
 /* ---------- dart pad ---------- */
@@ -540,11 +557,10 @@ $("#outSel").onchange=e=>{const v=e.target.value;askNew(`Switch to ${v==="double
 $("#matchSel").onchange=e=>{const v=+e.target.value;askNew("Change the match length? This starts a new game.",()=>{G.bestOf=v})};
 $("#nSel").onchange=e=>{const n=+e.target.value;askNew(`Play with ${n} player${n>1?"s":""}? This starts a new game.`,()=>{while(G.players.length<n)G.players.push(newPlayer(`Player ${G.players.length+1}`,G.start));G.players.length=n})};
 $("#newBtn").onclick=()=>askNew("Start a new game? This game's scores will be cleared.",()=>{});
-$("#callOn").checked=P.call;$("#langSel").value=P.lang;$("#handsFree").checked=P.hands;
+$("#callOn").checked=P.call;$("#langSel").value=P.lang;
 $("#callOn").onchange=e=>{P.call=e.target.checked;save();if(!P.call)try{speechSynthesis.cancel()}catch(_){}};
 $("#langSel").onchange=e=>{P.lang=e.target.value;save()};
 $("#gapSel").value=String(P.gap||1200);$("#gapSel").onchange=e=>{P.gap=+e.target.value;save()};
-$("#handsFree").onchange=e=>{P.hands=e.target.checked;save()};
 
 /* ---------- render ---------- */
 const chip=d=>`<span class="chip ${d.n===25?"b":d.m===3?"t":d.m===2?"d":""}">${lab(d)}</span>`;

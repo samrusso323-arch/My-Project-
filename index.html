@@ -54,6 +54,20 @@ video{display:block;width:100%;height:auto}
 .pl input{background:none;border:0;color:var(--muted);font:600 12px var(--body);text-transform:uppercase;letter-spacing:.08em;padding:0;width:100%;min-width:0}
 .pl .rem{font-family:var(--display);font-weight:800;font-size:48px;line-height:1;font-variant-numeric:tabular-nums}
 .pl .meta{font:500 12px var(--mono);color:var(--muted);display:flex;justify-content:space-between;gap:6px}
+.outhint{display:flex;flex-direction:column;gap:6px;background:#22362e;border-radius:10px;padding:9px 10px}
+.outhint .oh{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.outhint .ohl{font:600 11px var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.outhint .alt{font:500 12px var(--mono);color:var(--muted)}
+.chip{display:inline-flex;align-items:center;justify-content:center;min-width:46px;padding:5px 9px;border-radius:8px;border:1.5px solid var(--cream);font:800 20px var(--display);font-variant-numeric:tabular-nums;color:var(--fg);background:var(--panel)}
+.chip.d{border-color:var(--green)}.chip.t{border-color:var(--red)}.chip.b{border-color:var(--gold)}
+.chip.done{opacity:.4;text-decoration:line-through}
+.arrow{color:var(--muted);font-size:13px}
+.calc{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.calcin{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.calcin input{width:100%;min-width:0;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:9px 8px;font:700 18px var(--mono)}
+.calcout{display:flex;flex-direction:column;gap:8px}
+.calcout .row2{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.calcout .rk{font:600 11px var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);min-width:5.2em}
 .pl .co{font:500 12px var(--mono);color:var(--gold);min-height:16px}
 .pl .legs{position:absolute;top:8px;right:10px;font:500 12px var(--mono);color:var(--muted)}
 
@@ -169,6 +183,7 @@ summary{cursor:pointer;font:600 13px var(--body);color:var(--muted)}
   <section class="tray" aria-label="Current turn">
     <div class="tray-h"><span class="lbl" id="turnLbl">Turn</span><span class="total" id="turnTotal">0</span></div>
     <div class="slots" id="slots"></div>
+    <div class="outhint" id="outHint" hidden></div>
     <div class="note" id="note">Start the camera and calibrate to begin.</div>
   </section>
 
@@ -183,6 +198,17 @@ summary{cursor:pointer;font:600 13px var(--body);color:var(--muted)}
       </div>
       <div class="keys" id="keys"></div>
       <button class="btn" id="undoBtn" type="button">Undo last dart</button>
+    </div>
+  </details>
+
+  <details id="calcBox">
+    <summary>Checkout calculator</summary>
+    <div class="calc">
+      <div class="calcin">
+        <label class="gb" for="calcScore"><span class="lbl">Score left</span><input id="calcScore" type="number" inputmode="numeric" min="2" max="170" value="60"></label>
+        <label class="gb" for="calcDarts"><span class="lbl">Darts in hand</span><select id="calcDarts"><option value="3">3 darts</option><option value="2">2 darts</option><option value="1">1 dart</option></select></label>
+      </div>
+      <div id="calcOut" class="calcout"></div>
     </div>
   </details>
 
@@ -432,14 +458,55 @@ const lab=d=>d.n===0?"Miss":d.n===25?(d.m===2?"Bull":"25"):(["","","D","T"][d.m]
 
 const ALL=[];for(let n=1;n<=20;n++)for(let m=1;m<=3;m++)ALL.push({n,m});ALL.push({n:25,m:1},{n:25,m:2});
 const pref=[...ALL].sort((a,b)=>val(b)-val(a));
-function checkout(rem,darts){
-  if(rem>170||rem<1||(S.out==="double"&&rem<2))return"";
-  const fin=S.out==="double"?ALL.filter(d=>d.m===2):ALL;
-  let f=fin.find(d=>val(d)===rem);if(f&&darts>=1)return lab(f);
-  if(darts>=2)for(const a of pref){f=fin.find(d=>val(d)===rem-val(a));if(f)return lab(a)+" "+lab(f)}
-  if(darts>=3)for(const a of pref)for(const b of pref){f=fin.find(d=>val(d)===rem-val(a)-val(b));if(f)return lab(a)+" "+lab(b)+" "+lab(f)}
-  return"";
+/* ---------- checkout calculator ---------- */
+// preferred finishing doubles, as most players rank them (lower is better)
+const DPREF={20:0,16:.5,18:1,8:1.5,10:2,12:2,4:2.5,14:3,6:3,2:3.5,9:3.5,15:3.5,17:3.5,19:3.5,11:4,13:4,5:4,7:4,3:4,1:4.5};
+const BIG=new Set([20,19,18,17,16,15]);
+function dartCost(d,isFinal){
+  if(isFinal){
+    if(d.n===25)return d.m===2?5.5:6;
+    if(d.m===2)return DPREF[d.n]??4;
+    return d.m===1?1:3;            // straight out only
+  }
+  if(d.n===25)return d.m===2?6:5;  // bull as a set-up dart
+  if(d.m===3)return 1.5+(d.n===20?0:d.n===19?.3:.6+(20-d.n)*.05);
+  return(d.m===1?0:8)+(BIG.has(d.n)?0:.5)+(20-d.n)*.02;
 }
+// best ways to finish `rem` with up to `darts` darts, cheapest first
+const outMemo=new Map();
+function outRoutes(rem,darts,k){
+  k=k||3;if(rem<1||rem>170||darts<1)return[];
+  const key=S.out+rem+"/"+darts+"/"+k;if(outMemo.has(key))return outMemo.get(key);
+  const r=outRoutesRaw(rem,darts,k);outMemo.set(key,r);return r;
+}
+// standard 3-dart checkout chart (double out), as most players learn it
+const CHART=(()=>{const m={};"170 T20 T20 DB|167 T20 T19 DB|164 T20 T18 DB|161 T20 T17 DB|160 T20 T20 D20|158 T20 T20 D19|157 T20 T19 D20|156 T20 T20 D18|155 T20 T19 D19|154 T20 T18 D20|153 T20 T19 D18|152 T20 T20 D16|151 T20 T17 D20|150 T20 T18 D18|149 T20 T19 D16|148 T20 T20 D14|147 T20 T17 D18|146 T20 T18 D16|145 T20 T15 D20|144 T20 T20 D12|143 T20 T17 D16|142 T20 T14 D20|141 T20 T19 D12|140 T20 T20 D10|139 T20 T13 D20|138 T20 T18 D12|137 T20 T19 D10|136 T20 T20 D8|135 T20 T17 D12|134 T20 T14 D16|133 T20 T19 D8|132 T20 T16 D12|131 T20 T13 D16|130 T20 T20 D5|129 T19 T16 D12|128 T18 T14 D16|127 T20 T17 D8|126 T19 T19 D6|125 SB T20 D20|124 T20 T16 D8|123 T19 T16 D9|122 T18 T20 D4|121 T20 T11 D14|120 T20 S20 D20|119 T19 T12 D13|118 T20 S18 D20|117 T20 S17 D20|116 T20 S16 D20|115 T20 S15 D20|114 T20 S14 D20|113 T20 S13 D20|112 T20 S12 D20|111 T20 S11 D20|110 T20 DB|109 T20 S9 D20|108 T20 S16 D16|107 T19 S10 D20|106 T20 S10 D18|105 T20 S13 D16|104 T18 S18 D16|103 T20 S3 D20|102 T20 S10 D16|101 T20 S1 D20|100 T20 D20|99 T19 S10 D16|98 T20 D19|97 T19 D20|96 T20 D18|95 T19 D19|94 T18 D20|93 T19 D18|92 T20 D16|91 T17 D20|90 T18 D18|89 T19 D16|88 T16 D20|87 T17 D18|86 T18 D16|85 T15 D20|84 T20 D12|83 T17 D16|82 DB D16|81 T19 D12|80 T20 D10|79 T19 D11|78 T18 D12|77 T19 D10|76 T20 D8|75 T17 D12|74 T14 D16|73 T19 D8|72 T16 D12|71 T13 D16|70 T18 D8|69 T19 D6|68 T20 D4|67 T17 D8|66 T10 D18|65 SB D20|64 T16 D8|63 T13 D12|62 T10 D16|61 T15 D8".split("|").forEach(e=>{const[v,...ds]=e.split(" ");m[+v]=ds.map(c=>c==="DB"?{n:25,m:2}:c==="SB"?{n:25,m:1}:{n:+c.slice(1),m:c[0]==="T"?3:c[0]==="D"?2:1})});return m})();
+function outRoutesRaw(rem,darts,k){
+  const calc=outCalc(rem,darts,k+1);
+  if(S.out!=="double"||darts<3||!CHART[rem])return calc.slice(0,k);
+  const ch=CHART[rem],key=ch.map(lab).join(" ");
+  return[ch,...calc.filter(r=>r.map(lab).join(" ")!==key)].slice(0,k);
+}
+function outCalc(rem,darts,k){
+  const fin=S.out==="double"?ALL.filter(d=>d.m===2):ALL,res=[],seen=new Set();
+  const add=arr=>{const key=arr.map(lab).join(" ");if(seen.has(key))return;seen.add(key);
+    let c=arr.length*4.5;arr.forEach((d,i)=>c+=dartCost(d,i===arr.length-1));res.push({arr,c})};
+  for(const f of fin)if(val(f)===rem)add([f]);
+  if(darts>=2)for(const a of ALL){const r=rem-val(a);if(r<1)continue;for(const f of fin)if(val(f)===r)add([a,f])}
+  if(darts>=3)for(const a of ALL)for(const b of ALL){if(val(b)>val(a))continue;const r=rem-val(a)-val(b);if(r<1)continue;for(const f of fin)if(val(f)===r)add([a,b,f])}
+  return res.sort((x,y)=>x.c-y.c).slice(0,k).map(x=>x.arr);
+}
+// when there's no finish with the darts in hand: the dart that leaves the easiest finish for next turn
+function setupShot(rem,darts){
+  if(rem>170+60||darts<1)return null;let best=null;
+  if(rem>100){const bogey=r=>r<=170&&r>1&&!outRoutes(r,3,1).length,a=bogey(rem-60)?{n:19,m:3}:{n:20,m:3};return{a,leave:rem-val(a)}}
+  for(const a of ALL){const r=rem-val(a);if(r<2)continue;const next=outRoutes(r,3,1)[0];if(!next)continue;
+    let c=dartCost(a,false)+next.length*4+next.reduce((x,d,i)=>x+dartCost(d,i===next.length-1),0);
+    if(!best||c<best.c)best={a,leave:r,c}}
+  return best;
+}
+const outLab=d=>d.n===25?(d.m===2?"Bull":"25"):(["","S","D","T"][d.m]+d.n);
+function checkout(rem,darts){const r=outRoutes(rem,darts,1)[0];return r?r.map(outLab).join(" "):""}
 
 function renderPlayers(){
   const box=$("#players");box.innerHTML="";
@@ -454,6 +521,27 @@ function renderPlayers(){
     box.appendChild(el);
   });
 }
+const chipHTML=d=>`<span class="chip ${d.n===25?"b":d.m===3?"t":d.m===2?"d":""}">${outLab(d)}</span>`;
+const routeHTML=r=>r.map(chipHTML).join('<span class="arrow" aria-hidden="true">→</span>');
+function renderOutHint(){
+  const box=$("#outHint"),p=S.players[S.cur];if(!p){box.hidden=true;return}
+  const live=p.rem-S.turn.reduce((a,d)=>a+val(d),0),left=3-S.turn.length;
+  if(live<=0||left<1||live>170+60||anyPending()||turnState()!=="ok"){box.hidden=true;return}
+  const rs=outRoutes(live,left,2);
+  if(rs.length){box.innerHTML=`<div class="oh"><span class="ohl">${live} out · ${left} dart${left>1?"s":""}</span>${routeHTML(rs[0])}</div>`+(rs[1]?`<div class="alt">or ${rs[1].map(outLab).join(" ")}</div>`:"");box.hidden=false;return}
+  if(live<=170||left<3){const su=setupShot(live,left);
+    if(su){box.innerHTML=`<div class="oh"><span class="ohl">No out with ${left} dart${left>1?"s":""} · set up</span>${chipHTML(su.a)}<span class="alt">leaves ${su.leave} (${checkout(su.leave,3)})</span></div>`;box.hidden=false;return}}
+  box.hidden=true;
+}
+function renderCalc(){
+  const v=parseInt($("#calcScore").value,10),dn=+$("#calcDarts").value,out=$("#calcOut");
+  if(!(v>=1&&v<=501)){out.innerHTML='<p class="note">Enter the score left, from 2 to 170.</p>';return}
+  if(v>170){out.innerHTML=`<p class="note">${v} can't be finished in one turn. The highest checkout is 170 (T20 T20 Bull).</p>`;return}
+  const rs=outRoutes(v,dn,3);
+  if(!rs.length){const su=setupShot(v,dn);out.innerHTML=`<p class="note">No ${S.out==="double"?"double-out ":""}finish for ${v} with ${dn} dart${dn>1?"s":""}.${su?` Best set-up: <b>${outLab(su.a)}</b>, leaving ${su.leave} (${checkout(su.leave,3)}).`:""}</p>`;return}
+  out.innerHTML=rs.map((r,i)=>`<div class="row2"><span class="rk">${i?"Or":"Best"}</span>${routeHTML(r)}</div>`).join("")+`<p class="note">${S.out==="double"?"Double out":"Straight out"} · change it in the Finish picker.</p>`;
+}
+$("#calcScore").oninput=renderCalc;$("#calcDarts").onchange=renderCalc;
 function renderTray(){
   const box=$("#slots");box.innerHTML="";
   for(let i=0;i<3;i++){const d=S.turn[i];const b=document.createElement("button");b.type="button";
@@ -463,6 +551,7 @@ function renderTray(){
     b.onclick=()=>{if(i<S.turn.length){S.sel=S.sel===i?null:i;$("#fixBox").open=true;renderTray()}};
     box.appendChild(b)}
   $("#turnTotal").textContent=S.turn.reduce((a,d)=>a+val(d),0);
+  renderOutHint();
   $("#turnLbl").textContent=S.players[S.cur].name+" to throw";
   renderPlayers();drawOverlay();
 }
@@ -519,7 +608,7 @@ function newMatch(){S.players.forEach(p=>{p.rem=S.start;p.darts=0;p.scored=0;p.l
 $("#startSel").value=String(S.start);$("#outSel").value=S.out;$("#nSel").value=String(S.players.length);$("#matchSel").value=String(S.bestOf||1);
 $("#matchSel").onchange=e=>{S.bestOf=+e.target.value;newMatch()};
 $("#startSel").onchange=e=>{S.start=+e.target.value;newMatch()};
-$("#outSel").onchange=e=>{S.out=e.target.value;save();renderTray()};
+$("#outSel").onchange=e=>{S.out=e.target.value;save();renderTray();renderCalc()};
 $("#nSel").onchange=e=>{const n=+e.target.value;while(S.players.length<n)S.players.push({name:"Player "+(S.players.length+1),rem:S.start,legs:0,darts:0,scored:0});S.players.length=n;newMatch()};
 
 /* ---------- camera + vision ---------- */
@@ -911,7 +1000,7 @@ function drawBoard(Hi,k,kk,dpr,col,lw){
 }
 $("#dbg").onchange=drawOverlay;
 
-renderTray();renderHist();refreshAI();
+renderTray();renderHist();refreshAI();renderCalc();
 </script>
 </body>
 </html>

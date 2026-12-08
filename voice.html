@@ -43,7 +43,10 @@ h1{margin:0;font:800 26px/1 var(--display);letter-spacing:.03em;text-transform:u
 </style>
 <header>
   <h1>Oche Caller</h1>
-  <button class="chipbtn" id="newBtn" type="button">New game</button>
+  <div style="display:flex;gap:6px">
+    <button class="chipbtn" id="namesBtn" type="button">Names</button>
+    <button class="chipbtn" id="newBtn" type="button">New game</button>
+  </div>
 </header>
 <div class="games" role="group" aria-label="Game">
   <button type="button" data-g="101">101</button><button type="button" data-g="301">301</button><button type="button" data-g="501">501</button><button type="button" data-g="701">701</button>
@@ -52,6 +55,42 @@ h1{margin:0;font:800 26px/1 var(--display);letter-spacing:.03em;text-transform:u
   <select id="outSel" aria-label="Finish"><option value="double">Double out</option><option value="single">Straight out</option></select>
   <select id="matchSel" aria-label="Match length"><option value="1">Single leg</option><option value="2">Best of 3 legs</option><option value="3">Best of 5 legs</option><option value="4">Best of 7 legs</option></select>
 </div>
+<style>
+.names{background:var(--panel);border:1px solid var(--gold);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.names h2{margin:0;font:700 16px var(--body)}
+.nrow{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:center}
+.nrow input{background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:11px 12px;font:600 17px var(--body)}
+.nbtns{display:flex;gap:8px;flex-wrap:wrap}
+.nbtns button{min-height:46px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:none;font:600 15px var(--body)}
+.nbtns .go{background:var(--gold);color:#1a1408;border-color:var(--gold)}
+.match{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.mh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.mh b{font:600 14px var(--body);color:var(--muted)}
+.mscore{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px}
+.mscore .nm{font:700 17px var(--body);overflow-wrap:anywhere}.mscore .nm.r{text-align:right}
+.mscore .sc{font:800 54px/1 var(--display);font-variant-numeric:tabular-nums;white-space:nowrap}
+.mscore .sc em{font-style:normal;color:var(--muted);margin:0 6px}
+.mrows{display:flex;flex-direction:column;gap:4px}
+.mrows div{display:flex;justify-content:space-between;font:700 17px var(--body)}.mrows div span:last-child{font:800 26px var(--display)}
+.mlead{font:600 15px var(--body);color:var(--gold)}
+.mlegs{display:flex;flex-wrap:wrap;gap:6px}
+.mlegs span{font:600 13px var(--body);padding:4px 9px;border-radius:999px;background:var(--panel2);border:1px solid var(--line)}
+.mlegs span.p0{border-color:var(--green)}.mlegs span.p1{border-color:var(--red)}.mlegs span.p2{border-color:var(--gold)}.mlegs span.p3{border-color:var(--fg)}
+.mlegs span.todo{color:var(--muted);border-style:dashed;background:none}
+.mnow{font:500 14px var(--body);color:var(--muted)}
+</style>
+<section class="names" id="namesBox" hidden aria-label="Player names">
+  <h2>Player names</h2>
+  <div id="namesList" style="display:flex;flex-direction:column;gap:8px"></div>
+  <div class="nbtns"><button class="go" id="namesSave" type="button">Save names</button><button id="namesCancel" type="button">Cancel</button></div>
+</section>
+<section class="match" id="matchBox" aria-label="Match score" hidden>
+  <div class="mh"><b id="mTitle">Best of 7 legs · first to 4</b></div>
+  <div id="mScore"></div>
+  <div class="mlead" id="mLead"></div>
+  <div class="mlegs" id="mLegs"></div>
+  <div class="mnow" id="mNow"></div>
+</section>
 <div class="confirm" id="confirmBar" hidden>
   <span id="confirmText">Start a new game? This game's scores will be cleared.</span>
   <button class="chipbtn" id="confirmYes" type="button">Start new game</button>
@@ -416,7 +455,7 @@ function renderOut(p,live,left){
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const newPlayer=(name,start)=>({name,rem:start,legs:0,scored:0,darts:0,legScored:0,legDarts:0,t180:0,t140:0,t100:0,best:0,hiOut:0,legBest:0,last:null});
-let G={v:2,start:501,out:"double",bestOf:1,players:[newPlayer("Player 1",501),newPlayer("Player 2",501)],cur:0,starter:0,log:[],turn:[]};
+let G={v:2,start:501,out:"double",bestOf:1,players:[newPlayer("Player 1",501),newPlayer("Player 2",501)],cur:0,starter:0,log:[],turn:[],legs:[]};
 const P={call:false,lang:"en-AU",gap:1200,v:3};
 try{const s=JSON.parse(localStorage.getItem("ocheCaller")||"null");
   if(s&&s.G&&s.G.players){G=s.G;if(!Array.isArray(G.turn))G.turn=[];G.v=2}
@@ -481,6 +520,7 @@ function winLeg(){
   G.log.push({who:G.cur,score:total,bust:false,left:0,darts:G.turn.map(slotLab).join(" ")});
   p.darts+=n;p.legDarts+=n;p.last=total;p.rem=0;p.scored+=total;p.legScored+=total;scoreTurnStats(p,total);
   p.hiOut=Math.max(p.hiOut,total);p.legs++;
+  if(!Array.isArray(G.legs))G.legs=[];G.legs.push({who:G.cur,darts:p.legDarts,out:total,avg:p.legDarts?+(p.legScored/p.legDarts*3).toFixed(1):0});
   G.turn=[];save();render();showWin(p,total,dartsTxt);
 }
 function undo(){
@@ -488,7 +528,7 @@ function undo(){
   G=JSON.parse(undoStack.pop());OUTMODE=G.out;$("#winBox").hidden=true;winOpen=false;save();render();result("Undone.","ok");
 }
 function newGame(){
-  G.players=G.players.map((p,i)=>newPlayer(p.name||`Player ${i+1}`,G.start));G.cur=0;G.starter=0;G.log=[];G.turn=[];OUTMODE=G.out;
+  G.players=G.players.map((p,i)=>newPlayer(p.name||`Player ${i+1}`,G.start));G.cur=0;G.starter=0;G.log=[];G.turn=[];G.legs=[];OUTMODE=G.out;
   $("#winBox").hidden=true;winOpen=false;$("#confirmBar").hidden=true;save();render();
   result(`New game of ${G.start}. ${G.players[0].name} to throw.`,"ok");
 }
@@ -745,6 +785,40 @@ $("#gapSel").value=String(P.gap||1200);$("#gapSel").onchange=e=>{P.gap=+e.target
 
 /* ---------- render ---------- */
 const chip=d=>`<span class="chip ${d.n===25?"b":d.m===3?"t":d.m===2?"d":""}">${lab(d)}</span>`;
+function renderMatch(){
+  const box=$("#matchBox");if(!Array.isArray(G.legs))G.legs=[];
+  if(G.bestOf<=1&&G.players.length<2){box.hidden=true;return}
+  const need=G.bestOf,total=need*2-1,ps=G.players,legs=ps.map(p=>p.legs);
+  $("#mTitle").textContent=need>1?`Best of ${total} legs · first to ${need} wins`:"Single leg";
+  if(ps.length===2)$("#mScore").innerHTML=`<div class="mscore"><span class="nm">${esc(ps[0].name)}</span><span class="sc">${legs[0]}<em>–</em>${legs[1]}</span><span class="nm r">${esc(ps[1].name)}</span></div>`;
+  else $("#mScore").innerHTML=`<div class="mrows">${ps.map(p=>`<div><span>${esc(p.name)}</span><span>${p.legs}</span></div>`).join("")}</div>`;
+  const top=Math.max(...legs),leaders=ps.filter(p=>p.legs===top),winner=ps.find(p=>p.legs>=need);
+  let lead;
+  if(winner)lead=`${winner.name} wins the match ${legs.join("–")}`;
+  else if(top===0)lead=need>1?`First to ${need} legs wins the match`:"First to check out wins";
+  else if(leaders.length>1)lead=`Level at ${legs.join("–")}`;
+  else{const l=leaders[0],left=need-l.legs,others=ps.filter(p=>p!==l).map(p=>p.legs);
+    lead=`${l.name} leads ${l.legs}–${Math.max(...others)} · needs ${left} more leg${left>1?"s":""} to win`}
+  $("#mLead").textContent=lead;
+  const played=G.legs.map((g,i)=>`<span class="p${g.who%4}" title="${g.darts} darts, ${g.out} checkout">Leg ${i+1}: ${esc(ps[g.who]?ps[g.who].name:"?")} · ${g.darts} darts · out ${g.out}</span>`);
+  $("#mLegs").innerHTML=played.join("")+(winner?"":`<span class="todo">Leg ${G.legs.length+1}: playing now</span>`);
+  // who's ahead in this leg
+  if(winner||winOpen||ps.some(p=>p.rem===0)){$("#mNow").textContent="";}
+  else{const rems=ps.map((p,i)=>i===G.cur?p.rem-turnSum():p.rem),lo=Math.min(...rems),ahead=ps.filter((p,i)=>rems[i]===lo);
+    $("#mNow").textContent=ahead.length===ps.length?`This leg: level, ${lo} each`:ahead.length>1?`This leg: ${ahead.map(p=>p.name).join(" and ")} ahead on ${lo}`
+      :`This leg: ${ahead[0].name} ahead, ${lo} left`+(ps.length===2?` to ${rems.find(r=>r!==lo)}`:"")}
+  box.hidden=false;
+}
+function openNames(){
+  $("#namesList").innerHTML=G.players.map((p,i)=>`<label class="nrow" for="nm${i}"><span class="lbl">Player ${i+1}</span><input id="nm${i}" maxlength="16" autocomplete="off" autocapitalize="words"></label>`).join("");
+  G.players.forEach((p,i)=>{$("#nm"+i).value=p.name});
+  $("#namesBox").hidden=false;$("#nm0").focus();$("#nm0").select();
+}
+$("#namesBtn").onclick=()=>{if($("#namesBox").hidden)openNames();else $("#namesBox").hidden=true};
+$("#namesCancel").onclick=()=>{$("#namesBox").hidden=true};
+$("#namesSave").onclick=()=>{G.players.forEach((p,i)=>{const v=($("#nm"+i).value||"").trim();p.name=v||`Player ${i+1}`});
+  $("#namesBox").hidden=true;save();render();result(`Names saved: ${G.players.map(p=>p.name).join(" v ")}.`,"ok")};
+$("#namesList").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();$("#namesSave").click()}});
 function render(){
   syncControls();
   const b=$("#board");b.innerHTML="";b.style.gridTemplateColumns=G.players.length===1?"1fr":"repeat(2,minmax(0,1fr))";
@@ -756,7 +830,7 @@ function render(){
       (G.bestOf>1?`<span class="legs" aria-label="${p.legs} legs won">${Array.from({length:G.bestOf},(_,k)=>`<i class="${k<p.legs?"w":""}"></i>`).join("")}</span>`:"");
     const inp=el.querySelector("input");inp.value=p.name;inp.oninput=()=>{p.name=inp.value.trim()||`Player ${i+1}`;save();renderTurn();renderLog();renderStats()};
     b.appendChild(el)});
-  renderTurn();renderLog();renderStats();renderCalc();
+  renderTurn();renderLog();renderStats();renderCalc();renderMatch();
 }
 function renderTurn(){
   const p=G.players[G.cur],live=p.rem-turnSum(),left=3-G.turn.length;

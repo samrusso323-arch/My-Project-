@@ -143,9 +143,20 @@ h1{margin:0;font:800 26px/1 var(--display);letter-spacing:.03em;text-transform:u
 .chip.d{border-color:var(--green)}.chip.t{border-color:var(--red)}.chip.b{border-color:var(--gold)}
 .arrow{color:var(--muted);font-size:13px}
 </style>
+<style>
+.backrow{display:flex;align-items:center;gap:10px}
+.backbtn{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 16px;border-radius:12px;border:2px solid var(--gold);background:none;color:var(--gold);font:700 16px var(--body);white-space:nowrap}
+.backbtn svg{width:20px;height:20px}
+.backbtn:disabled{opacity:.35;border-color:var(--line);color:var(--muted)}
+.backwhat{font:500 13px var(--body);color:var(--muted);overflow-wrap:anywhere}
+</style>
 <section class="turn" aria-label="This turn">
   <div class="turnh"><b id="turnLbl">Player 1 to throw</b><span id="turnTot">0</span></div>
   <div class="slots" id="slots"></div>
+  <div class="backrow">
+    <button class="backbtn" id="backBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>Go back</button>
+    <span class="backwhat" id="backWhat"></span>
+  </div>
 </section>
 
 <style>
@@ -204,7 +215,15 @@ summary{cursor:pointer;font:600 15px var(--body)}
 .typeform button{border:0;border-radius:10px;background:var(--gold);color:#1a1408;font:700 15px var(--body);padding:0 16px}
 .tip{color:var(--muted);font-size:14px;margin:8px 0 0}
 .log{display:flex;flex-direction:column;margin-top:8px;font:500 15px var(--mono)}
-.log div{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)}
+.log div,.log .lrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;padding:8px 0;border:0;border-bottom:1px solid var(--line);background:none;font:inherit;text-align:left;width:100%;color:var(--fg)}
+.log .lrow:active{background:var(--panel2)}
+.log .lrow .sc::after{content:" ✎";color:var(--muted);font-weight:400}
+.fix{display:flex;flex-direction:column;gap:8px;margin-top:10px;padding:12px;border:1px solid var(--gold);border-radius:12px;background:var(--panel2)}
+.fix b{font:600 15px var(--body)}
+.fixrow{display:flex;gap:8px}
+.fixrow input{flex:1;min-width:0;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:700 22px var(--mono)}
+.fixrow button{min-height:48px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:none;font:600 15px var(--body)}
+.fixrow .go{background:var(--gold);color:#1a1408;border-color:var(--gold)}
 .log .ds{color:var(--muted);font-size:13px}
 .log .sc{text-align:right;font-weight:700}.log .lf{text-align:right;color:var(--muted);min-width:4.5em}
 .log .bust .sc{color:#ff8a7f}
@@ -237,7 +256,13 @@ summary{cursor:pointer;font:600 15px var(--body)}
 </details>
 <details id="logBox" open>
   <summary>This leg</summary>
+  <p class="tip" style="margin:6px 0 0">Wrong score in an earlier turn? Tap it to fix it. The scores after it update by themselves.</p>
   <div class="log" id="log"></div>
+  <div class="fix" id="fixBox" hidden>
+    <b id="fixTitle">Fix this turn</b>
+    <div class="fixrow"><input id="fixIn" type="number" inputmode="numeric" min="0" max="180" aria-label="Correct score for the turn"><button class="go" id="fixSave" type="button">Save</button><button id="fixCancel" type="button">Cancel</button></div>
+    <span class="tip" id="fixMsg" style="margin:0"></span>
+  </div>
 </details>
 <details>
   <summary>Match stats</summary>
@@ -322,7 +347,7 @@ function parseSpeech(raw){
   // commas, dashes and full stops separate darts; they never join digits ("20,40" is 20 then 40)
   let txt=" "+String(raw||"").toLowerCase().replace(/[’']/g,"").replace(/[^a-z0-9]+/g," ").replace(/\b([tds])(\d{1,2})\b/g,"$1 $2").trim()+" ";
   if(!txt.trim())return null;
-  if(/ (undo|scratch that|go back|oops|whoops|mistake|cancel that|wrong one|take that back|delete) /.test(txt))return{type:"undo"};
+  if(/ (undo|scratch that|go back|back|oops|whoops|mistake|cancel that|wrong|wrong one|correction|take that back|delete) /.test(txt))return{type:"undo"};
   if(/ (new game|restart|start again|reset the game) /.test(txt))return{type:"new"};
   if(/ (bust|busted|bussed) /.test(txt))return{type:"bust"};
   const hasDart=/\d| (one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|bull\w*|miss\w*|treble|triple|double|single|tops?) /.test(txt);
@@ -459,10 +484,12 @@ let G={v:2,start:501,out:"double",bestOf:1,players:[newPlayer("Player 1",501),ne
 const P={call:false,lang:"en-AU",gap:1200,v:3};
 try{const s=JSON.parse(localStorage.getItem("ocheCaller")||"null");
   if(s&&s.G&&s.G.players){G=s.G;if(!Array.isArray(G.turn))G.turn=[];G.v=2}
+  if(s&&Array.isArray(s.U))window.__savedUndo=s.U;
   if(s&&s.P){Object.assign(P,s.P);if(!s.P.gap)P.gap=1200;if(s.P.v!==3){P.call=false;P.v=3}}}catch(e){}
-const save=()=>{try{localStorage.setItem("ocheCaller",JSON.stringify({G,P}))}catch(e){}};
-let undoStack=[];
-const snap=()=>{undoStack.push(JSON.stringify(G));if(undoStack.length>150)undoStack.shift()};
+let undoStack=(window.__savedUndo||[]).filter(u=>u&&u.g);
+const save=()=>{try{localStorage.setItem("ocheCaller",JSON.stringify({G,P,U:undoStack.slice(-40)}))}catch(e){try{localStorage.setItem("ocheCaller",JSON.stringify({G,P,U:undoStack.slice(-8)}))}catch(_){}}};
+// every change is recorded with a plain description of what "Go back" would remove
+const snap=what=>{undoStack.push({g:JSON.stringify(G),what:what||"the last entry"});if(undoStack.length>150)undoStack.shift()};
 OUTMODE=G.out;
 const gameStarted=()=>G.log.some(r=>!r.leg)||G.turn.length>0;
 function result(t,kind){const r=$("#res");r.textContent=t;r.className="res "+(kind||"")}
@@ -486,7 +513,7 @@ function addDarts(ds){
   if(winOpen){result("Tap Next leg first, or say undo.","err");return}
   const room=3-G.turn.length;
   if(ds.length>room){result(`That's ${ds.length} darts but only ${room} left this turn. Nothing was added, try again.`,"err");return}
-  snap();
+  snap(`${G.players[G.cur].name}'s ${ds.map(slotLab).join(", ")}`);
   for(const d of ds){
     const p=G.players[G.cur];G.turn.push(d);const left=p.rem-turnSum();
     if(left<0){endTurn(true,`Bust: ${turnSum()} is more than the ${p.rem} needed`);return}
@@ -525,7 +552,8 @@ function winLeg(){
 }
 function undo(){
   if(!undoStack.length){result("Nothing to undo.","err");return}
-  G=JSON.parse(undoStack.pop());OUTMODE=G.out;$("#winBox").hidden=true;winOpen=false;save();render();result("Undone.","ok");
+  const u=undoStack.pop();G=JSON.parse(u.g);OUTMODE=G.out;$("#winBox").hidden=true;winOpen=false;$("#fixBox").hidden=true;save();render();
+  result(`Gone back: removed ${u.what}.`+(undoStack.length?"":" That's as far back as it goes."),"ok");
 }
 function newGame(){
   G.players=G.players.map((p,i)=>newPlayer(p.name||`Player ${i+1}`,G.start));G.cur=0;G.starter=0;G.log=[];G.turn=[];G.legs=[];OUTMODE=G.out;
@@ -534,7 +562,7 @@ function newGame(){
 }
 // anything that starts a new game asks first once darts have been thrown
 let pending=null;
-function askNew(text,fn){const had=gameStarted();if(had)snap();fn();newGame();
+function askNew(text,fn){const had=gameStarted();if(had)snap("the new game (your last game comes back)");fn();newGame();
   if(had)result(`New game of ${G.start} started. Say "undo" or tap Undo to get the last game back.`,"ok")}
 $("#confirmYes").onclick=()=>{const f=pending;pending=null;if(f)f();newGame()};
 $("#confirmNo").onclick=()=>{pending=null;$("#confirmBar").hidden=true;syncControls()};
@@ -583,8 +611,8 @@ function handle(alts,heardText){
     if(best.type==="darts"){$("#winNext").click()}   // darts for the next leg: move on and score them
     else{result("Say \"next leg\" to carry on, or undo.","err");return}}
   if(best.type==="new"){askNew("Start a new game? This game's scores will be cleared.",()=>{});return}
-  if(best.type==="bust"){snap();endTurn(true,"Bust");return}
-  if(best.type==="end"){if(!G.turn.length){result("No darts yet this turn. Say a dart, or \"miss\".","err");return}snap();endTurn(false);return}
+  if(best.type==="bust"){snap(`${G.players[G.cur].name}'s bust`);endTurn(true,"Bust");return}
+  if(best.type==="end"){if(!G.turn.length){result("No darts yet this turn. Say a dart, or \"miss\".","err");return}snap(`ending ${G.players[G.cur].name}'s turn early`);endTurn(false);return}
   // more darts than this turn has room for: fill this turn, carry the rest to the next player (up to two turns' worth)
   let ds=best.darts.slice(0,6);
   while(ds.length&&!winOpen){const room=3-G.turn.length,chunk=ds.slice(0,room);ds=ds.slice(room);addDarts(chunk);}
@@ -666,7 +694,7 @@ $("#micBtn").onclick=()=>{
 const ENGINE=window.__OCHE_ENGINE||{
   js:["https://cdn.jsdelivr.net/npm/vosk-browser@0.0.8/dist/vosk.js","https://raw.githack.com/samrusso323-arch/My-Project-/gh-pages/vendor/vosk.js"],
   model:["https://ccoreilly.github.io/vosk-browser/models/vosk-model-small-en-us-0.15.tar.gz","https://raw.githubusercontent.com/samrusso323-arch/My-Project-/gh-pages/vendor/vosk-model-small-en-us-0.15.tar.gz"]};
-const VOCAB="zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty treble triple double single bull bullseye outer miss missed undo next leg player new game bust tops top no score oops".split(" ");
+const VOCAB="zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty treble triple double single bull bullseye outer miss missed undo next leg player new game bust tops top no score oops go back wrong correction".split(" ");
 const eng={state:"idle",model:null,rec:null,ctx:null,stream:null,node:null,on:false,loadP:null,pct:0,lvlAt:0};
 const useEngine=()=>(P.engine||"builtin")==="builtin"&&eng.state!=="failed";
 function loadScript(src){return new Promise((ok,no)=>{const t=document.createElement("script");t.src=src;t.async=true;t.onload=ok;t.onerror=no;document.head.appendChild(t)})}
@@ -764,7 +792,8 @@ for(let n=1;n<=20;n++){const b=document.createElement("button");b.type="button";
 [["25",{n:25,m:1}],["Bull",{n:25,m:2}],["Miss",{n:0,m:1}]].forEach(([t,d])=>{const b=document.createElement("button");b.type="button";b.textContent=t;b.className="wide";b.onclick=()=>padDart(d);nums.appendChild(b)});
 {const b=document.createElement("button");b.type="button";b.textContent="Undo";b.className="wide";b.style.gridColumn="span 2";b.id="qUndo";b.onclick=undo;nums.appendChild(b)}
 $("#qEnd").onclick=()=>handle(["end turn"],"End turn");
-$("#qBust").onclick=()=>{if(winOpen)return;snap();endTurn(true,"Bust")};
+$("#backBtn").onclick=undo;
+$("#qBust").onclick=()=>{if(winOpen)return;snap(`${G.players[G.cur].name}'s bust`);endTurn(true,"Bust")};
 $("#typeForm").onsubmit=e=>{e.preventDefault();const v=$("#typeIn").value.trim();if(!v)return;$("#typeIn").value="";handle([v],v)};
 
 /* ---------- game choices ---------- */
@@ -832,7 +861,9 @@ function render(){
     b.appendChild(el)});
   renderTurn();renderLog();renderStats();renderCalc();renderMatch();
 }
+function renderBack(){const u=undoStack[undoStack.length-1];$("#backBtn").disabled=!u;$("#backWhat").textContent=u?`Removes ${u.what}`:"Nothing to go back to yet"}
 function renderTurn(){
+  renderBack();
   const p=G.players[G.cur],live=p.rem-turnSum(),left=3-G.turn.length;
   $("#turnLbl").textContent=`${p.name} to throw · dart ${Math.min(3,G.turn.length+1)} of 3`;$("#turnTot").textContent=turnSum();
   $("#slots").innerHTML=[0,1,2].map(i=>{const d=G.turn[i];if(!d)return`<div class="slot${i===G.turn.length?" next":""}"></div>`;
@@ -842,8 +873,46 @@ function renderTurn(){
 }
 function renderLog(){
   const rows=[];for(let i=G.log.length-1;i>=0;i--){if(G.log[i].leg)break;rows.push(G.log[i]);if(rows.length>=30)break}
-  $("#log").innerHTML=rows.map(r=>{const nm=G.players[r.who]?G.players[r.who].name:"?";
-    return`<div class="${r.bust?"bust":""}"><span>${esc(nm)} <span class="ds">${esc(r.darts||"")}</span></span><span class="sc">${r.bust?"Bust":r.score}</span><span class="lf">${r.left} left</span></div>`}).join("")||'<div><span>No turns yet. Say or tap the first dart.</span></div>';
+  const idx=[];for(let i=G.log.length-1;i>=0;i--){if(G.log[i].leg)break;idx.push(i);if(idx.length>=30)break}
+  $("#log").innerHTML=idx.map(i=>{const r=G.log[i],nm=G.players[r.who]?G.players[r.who].name:"?",canFix=!(r.left===0&&!r.bust);
+    const inner=`<span>${esc(nm)} <span class="ds">${esc(r.darts||"")}</span></span><span class="sc">${r.bust?"Bust":r.score}</span><span class="lf">${r.left} left</span>`;
+    return canFix?`<button type="button" class="lrow${r.bust?" bust":""}" data-i="${i}" aria-label="Fix ${esc(nm)}'s turn of ${r.bust?"bust":r.score}">${inner}</button>`:`<div>${inner}</div>`}).join("")||'<div><span>No turns yet. Say or tap the first dart.</span></div>';
+}
+let fixIdx=-1;
+$("#log").addEventListener("click",e=>{const b=e.target.closest(".lrow");if(!b||winOpen)return;fixIdx=+b.dataset.i;const r=G.log[fixIdx];
+  $("#fixTitle").textContent=`Fix ${G.players[r.who].name}'s turn (it says ${r.bust?"bust":r.score}${r.darts?": "+r.darts:""})`;
+  $("#fixIn").value=r.bust?"":r.score;$("#fixMsg").textContent="Type the right total for that turn (0 to 180).";$("#fixBox").hidden=false;$("#fixIn").focus();$("#fixIn").select()});
+$("#fixCancel").onclick=()=>{$("#fixBox").hidden=true;fixIdx=-1};
+$("#fixIn").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();$("#fixSave").click()}});
+$("#fixSave").onclick=()=>{const t=parseInt($("#fixIn").value,10);const m=fixTurn(fixIdx,t);if(m===true){$("#fixBox").hidden=true;fixIdx=-1}else $("#fixMsg").textContent=m};
+const cat=v=>v===180?"t180":v>=140?"t140":v>=100?"t100":null;
+const IMPOSSIBLE=new Set([163,166,169,172,173,175,176,178,179]);   // three-dart totals no one can score
+// change one earlier turn in this leg and replay the leg's turns in order, re-checking busts
+function fixTurn(i,t){
+  if(!(Number.isInteger(t)&&t>=0&&t<=180))return"Type a number from 0 to 180.";
+  if(IMPOSSIBLE.has(t))return`${t} can't be scored with three darts.`;
+  let start=0;for(let k=G.log.length-1;k>=0;k--){if(G.log[k].leg){start=k+1;break}}
+  if(i<start||i>=G.log.length||G.log[i].leg)return"Only turns in this leg can be fixed. Use Go back for older ones.";
+  const before=JSON.stringify(G),target=G.log[i],name=G.players[target.who].name;
+  const entries=G.log.slice(start),old=entries.map(e=>e.bust?0:e.score),rems=G.players.map(()=>G.start);
+  for(const e of entries){
+    const r=rems[e.who];let said=e===target?t:(e.bust?null:e.score);
+    if(said===null){e.left=r;continue}
+    const left=r-said;
+    if(left===0){G=JSON.parse(before);return e===target?"That would be a checkout. Use Go back to return to that turn, then say the checkout darts.":"That change would turn a later turn into a checkout. Use Go back instead."}
+    if(left<0||(G.out==="double"&&left===1)){e.bust=true;e.score=0;e.left=r}
+    else{e.bust=false;e.score=said;e.left=left;rems[e.who]=left}
+    if(e===target)e.darts=`fixed to ${t}`;
+  }
+  // bring every player's totals and stats in line with the corrected turns
+  entries.forEach((e,k)=>{const nw=e.bust?0:e.score;if(nw===old[k])return;const p=G.players[e.who];
+    p.scored+=nw-old[k];p.legScored+=nw-old[k];
+    const oc=cat(old[k]),nc=cat(nw);if(oc)p[oc]=Math.max(0,p[oc]-1);if(nc)p[nc]++;p.best=Math.max(p.best,nw);p.legBest=Math.max(p.legBest||0,nw)});
+  G.players.forEach((p,k)=>{p.rem=rems[k];const mine=entries.filter(e=>e.who===k);if(mine.length){const l=mine[mine.length-1];p.last=l.bust?"Bust":l.score}});
+  let note="";const cp=G.players[G.cur];
+  if(G.turn.length&&cp.rem-turnSum()<=1){G.turn=[];note=" This turn's darts no longer fit, so say them again."}
+  undoStack.push({g:before,what:`the fix to ${name}'s turn`});
+  save();render();result(`Fixed: ${name}'s turn is now ${t}.${note}`,"ok");return true;
 }
 function renderStats(){
   const rows=G.players.map(p=>`<tr><td>${esc(p.name)}</td><td>${p.darts?(p.scored/p.darts*3).toFixed(1):"–"}</td><td>${p.darts}</td><td>${p.t180}</td><td>${p.t140}</td><td>${p.t100}</td><td>${p.best||"–"}</td><td>${p.hiOut||"–"}</td><td>${p.legs}</td></tr>`).join("");

@@ -53,7 +53,17 @@ h1{margin:0;font:800 26px/1 var(--display);letter-spacing:.03em;text-transform:u
 </div>
 <div class="gopts">
   <select id="outSel" aria-label="Finish"><option value="double">Double out</option><option value="single">Straight out</option></select>
-  <select id="matchSel" aria-label="Match length"><option value="1">Single leg</option><option value="2">Best of 3 legs</option><option value="3">Best of 5 legs</option><option value="4">Best of 7 legs</option></select>
+  <select id="matchSel" aria-label="Match length">
+    <option value="bo:1">Single leg</option>
+    <optgroup label="Best of">
+      <option value="bo:2">Best of 3 legs</option><option value="bo:3">Best of 5 legs</option><option value="bo:4">Best of 7 legs</option><option value="bo:5">Best of 9 legs</option>
+      <option value="bo:6">Best of 11 legs</option><option value="bo:7">Best of 13 legs</option><option value="bo:8">Best of 15 legs</option>
+    </optgroup>
+    <optgroup label="First to">
+      <option value="ft:2">First to 2 legs</option><option value="ft:3">First to 3 legs</option><option value="ft:4">First to 4 legs</option><option value="ft:5">First to 5 legs</option>
+      <option value="ft:6">First to 6 legs</option><option value="ft:7">First to 7 legs</option><option value="ft:8">First to 8 legs</option><option value="ft:10">First to 10 legs</option>
+    </optgroup>
+  </select>
 </div>
 <style>
 .names{background:var(--panel);border:1px solid var(--gold);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
@@ -799,12 +809,14 @@ $("#typeForm").onsubmit=e=>{e.preventDefault();const v=$("#typeIn").value.trim()
 /* ---------- game choices ---------- */
 function syncControls(){
   document.querySelectorAll(".games button").forEach(b=>b.classList.toggle("on",+b.dataset.g===G.start));
-  $("#outSel").value=G.out;$("#matchSel").value=String(G.bestOf);$("#nSel").value=String(G.players.length);$("#bigSel").value=G.start===1001?"1001":"";
+  $("#outSel").value=G.out;$("#matchSel").value=G.bestOf<=1?"bo:1":`${G.fmt==="ft"?"ft":"bo"}:${G.bestOf}`;$("#nSel").value=String(G.players.length);$("#bigSel").value=G.start===1001?"1001":"";
 }
 document.querySelectorAll(".games button").forEach(b=>b.onclick=()=>{const g=+b.dataset.g;if(g===G.start&&!gameStarted())return;askNew(`Start a new game of ${g}? This game's scores will be cleared.`,()=>{G.start=g})});
 $("#bigSel").onchange=e=>{const g=+e.target.value;if(g)askNew(`Start a new game of ${g}?`,()=>{G.start=g})};
 $("#outSel").onchange=e=>{const v=e.target.value;askNew(`Switch to ${v==="double"?"double out":"straight out"}? This starts a new game.`,()=>{G.out=v})};
-$("#matchSel").onchange=e=>{const v=+e.target.value;askNew("Change the match length? This starts a new game.",()=>{G.bestOf=v})};
+$("#matchSel").onchange=e=>{const[f,n]=e.target.value.split(":");askNew("Change the match length? This starts a new game.",()=>{G.fmt=f;G.bestOf=+n})};
+// the match format in words: "Best of 11 legs" or "First to 6 legs"
+const fmtName=()=>G.bestOf<=1?"Single leg":G.fmt==="ft"?`First to ${G.bestOf} legs`:`Best of ${G.bestOf*2-1} legs`;
 $("#nSel").onchange=e=>{const n=+e.target.value;askNew(`Play with ${n} player${n>1?"s":""}? This starts a new game.`,()=>{while(G.players.length<n)G.players.push(newPlayer(`Player ${G.players.length+1}`,G.start));G.players.length=n})};
 $("#newBtn").onclick=()=>askNew("Start a new game? This game's scores will be cleared.",()=>{});
 $("#callOn").checked=P.call;$("#langSel").value=P.lang;
@@ -818,7 +830,7 @@ function renderMatch(){
   const box=$("#matchBox");if(!Array.isArray(G.legs))G.legs=[];
   if(G.bestOf<=1&&G.players.length<2){box.hidden=true;return}
   const need=G.bestOf,total=need*2-1,ps=G.players,legs=ps.map(p=>p.legs);
-  $("#mTitle").textContent=need>1?`Best of ${total} legs · first to ${need} wins`:"Single leg";
+  $("#mTitle").textContent=need>1?(G.fmt==="ft"?`First to ${need} legs`+(ps.length===2?` · ${need*2-1} legs at most`:""):`${fmtName()} · first to ${need} wins`):"Single leg";
   if(ps.length===2)$("#mScore").innerHTML=`<div class="mscore"><span class="nm">${esc(ps[0].name)}</span><span class="sc">${legs[0]}<em>–</em>${legs[1]}</span><span class="nm r">${esc(ps[1].name)}</span></div>`;
   else $("#mScore").innerHTML=`<div class="mrows">${ps.map(p=>`<div><span>${esc(p.name)}</span><span>${p.legs}</span></div>`).join("")}</div>`;
   const top=Math.max(...legs),leaders=ps.filter(p=>p.legs===top),winner=ps.find(p=>p.legs>=need);

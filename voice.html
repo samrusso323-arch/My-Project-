@@ -5,38 +5,48 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#1f5fd6">
+<meta name="theme-color" content="#ffd21f">
 <title>Oche Caller</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
 <style>
 /* VOICE: loud, simple pub scoreboard you can read from the oche.
    IDEA: the scoreboard beside the board, with a caller who listens to each dart.
    PICTURE: the remaining scores, huge, then the three dart slots for this turn.
-   COLOUR+TYPE: soft yellow page, white panels, navy ink, one strong blue accent; trebles red, doubles green; Big Shoulders Display + IBM Plex Sans.
+   COLOUR+TYPE: themes (Scoreboard default: bright yellow page, navy cards, white numbers, yellow highlights), one strong blue accent; trebles red, doubles green; Big Shoulders Display + IBM Plex Sans.
    LAYOUT: game buttons → scores → dart slots → mic → dart pad, one column for one thumb. */
-:root{--bg:#fbefb3;--panel:#ffffff;--panel2:#e8effa;--line:#cad8ee;--fg:#0f2244;--muted:#5b6c8a;--red:#cf3a2e;--green:#17894a;--gold:#1f5fd6;--warn:#c98a00;--bad:#c22f24;
+:root{--bg:#ffd21f;--onbg:#0b1d3a;--panel:#0f2547;--panel2:#183564;--line:#2c4c84;--fg:#ffffff;--muted:#b3c4e4;--red:#ff5d50;--green:#2fd07a;--gold:#ffd21f;--onacc:#0b1d3a;--onfg:#0b1d3a;--warn:#ff9f1c;--bad:#ff7a6e;
+  --ring:#ffffff;--glow:rgba(11,29,58,.55);--shadow:rgba(11,29,58,.35);--veil:rgba(11,29,58,.62);
+  --surround:#0b1d3a;--bed1:#183564;--bed2:#1f3f74;--bedline:#2c4c84;--nums:#ffffff;--heat:255,210,31;--meta:#ffd21f;color-scheme:dark;
   --display:"Big Shoulders Display","Arial Narrow",Impact,sans-serif;--body:"IBM Plex Sans",system-ui,-apple-system,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;color-scheme:light}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-html,body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 var(--body);-webkit-tap-highlight-color:transparent;overflow-x:clip}
+html,body{margin:0;background:var(--bg);color:var(--fg);transition:background-color .25s;font:16px/1.5 var(--body);-webkit-tap-highlight-color:transparent;overflow-x:clip}
 body{padding:env(safe-area-inset-top,0px) max(14px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px))}
 .wrap{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:12px;padding-top:10px}
 button{font-family:var(--body);cursor:pointer;color:var(--fg)}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .lbl{font:600 12px var(--body);letter-spacing:.04em;color:var(--muted)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* Themes. Scoreboard (above) is the default: navy cards on bright yellow, read from the oche. */
+:root[data-skin="stage"]{--ring:var(--gold);--bg:#070c18;--onbg:#ffffff;--panel:#111a2f;--panel2:#1a2642;--line:#2a3a60;--fg:#ffffff;--muted:#9aa9c8;--red:#ff5d50;--green:#2fd07a;--gold:#ffd21f;--onacc:#070c18;--onfg:#070c18;--warn:#ff9f1c;--bad:#ff7a6e;
+  --glow:rgba(255,210,31,.45);--shadow:rgba(0,0,0,.5);--veil:rgba(0,0,0,.7);--surround:#050913;--bed1:#16213b;--bed2:#1d2a49;--bedline:#2a3a60;--nums:#ffffff;--heat:255,210,31;--meta:#070c18;color-scheme:dark}
+:root[data-skin="board"]{--ring:var(--gold);--ok:#0e6b3c;--bg:#0d4a2b;--onbg:#f4ecd6;--panel:#f6efdc;--panel2:#eadfc2;--line:#cdbb8e;--fg:#1a1a17;--muted:#5f5a48;--red:#c3302a;--green:#13804a;--gold:#c3302a;--onacc:#ffffff;--onfg:#f6efdc;--warn:#b7791f;--bad:#b3261e;
+  --glow:rgba(195,48,42,.4);--shadow:rgba(0,0,0,.35);--veil:rgba(5,30,17,.65);--surround:#141412;--bed1:#eadfc2;--bed2:#f6efdc;--bedline:#b9a676;--nums:#f4ecd6;--heat:195,48,42;--meta:#0d4a2b;color-scheme:light}
+:root[data-skin="soft"]{--ring:var(--gold);--bg:#fbefb3;--onbg:#0f2244;--panel:#ffffff;--panel2:#e8effa;--line:#cad8ee;--fg:#0f2244;--muted:#5b6c8a;--red:#cf3a2e;--green:#17894a;--gold:#1f5fd6;--onacc:#ffffff;--onfg:#ffffff;--warn:#c98a00;--bad:#c22f24;
+  --glow:rgba(31,95,214,.35);--shadow:rgba(15,34,68,.22);--veil:rgba(15,34,68,.55);--surround:#0f2244;--bed1:#e3ebf8;--bed2:#f3f7fd;--bedline:#9fb3d6;--nums:#ffffff;--heat:31,95,214;--meta:#1f5fd6;color-scheme:light}
 </style>
+<script>try{var k=JSON.parse(localStorage.getItem("ocheCaller")||"null");var sk=k&&k.P&&k.P.skin;if(sk&&sk!=="scoreboard")document.documentElement.dataset.skin=sk}catch(e){}</script>
 </head>
 <body>
 <div class="wrap">
 
 <style>
 header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
-h1{margin:0;font:800 26px/1 var(--display);letter-spacing:.03em;text-transform:uppercase;white-space:nowrap}
-.chipbtn{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:9px 13px;font:600 14px var(--body);white-space:nowrap}
+h1{margin:0;font:800 26px/1 var(--display);letter-spacing:.03em;text-transform:uppercase;white-space:nowrap;color:var(--onbg)}
+.chipbtn{color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:9px 13px;font:600 14px var(--body);white-space:nowrap}
 .games{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:5px}
 .games button{min-height:48px;border:0;border-radius:10px;background:none;font:800 26px var(--display);color:var(--muted)}
-.games button.on{background:var(--gold);color:#fff}
+.games button.on{background:var(--gold);color:var(--onacc)}
 .gopts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .gopts select{width:100%;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:10px;font:600 15px var(--body)}
 .confirm{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--gold);border-radius:12px;padding:10px 12px;font-size:15px}
@@ -44,6 +54,7 @@ h1{margin:0;font:800 26px/1 var(--display);letter-spacing:.03em;text-transform:u
 <header>
   <h1>Oche Caller</h1>
   <div style="display:flex;gap:6px">
+    <button class="chipbtn" id="skinBtn" type="button" aria-label="Change colour theme">Theme</button>
     <button class="chipbtn only-match" id="namesBtn" type="button">Names</button>
     <button class="chipbtn" id="newBtn" type="button">New game</button>
   </div>
@@ -51,7 +62,7 @@ h1{margin:0;font:800 26px/1 var(--display);letter-spacing:.03em;text-transform:u
 <style>
 .tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:4px}
 .tabs button{min-height:46px;border:0;border-radius:10px;background:none;font:700 17px var(--body);color:var(--muted)}
-.tabs button[aria-selected="true"]{background:var(--fg);color:#fff}
+.tabs button[aria-selected="true"]{background:var(--fg);color:var(--onfg)}
 body[data-mode="practice"] .only-match{display:none!important}
 body:not([data-mode="practice"]) .only-practice{display:none!important}
 </style>
@@ -63,7 +74,7 @@ body:not([data-mode="practice"]) .only-practice{display:none!important}
 .pcount{display:grid;grid-template-columns:auto repeat(4,minmax(0,1fr));gap:6px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:5px 5px 5px 12px}
 .pcount span{font:600 14px var(--body);color:var(--muted);padding-right:4px}
 .pcount button{min-height:44px;border:0;border-radius:10px;background:none;font:800 22px var(--display);color:var(--muted)}
-.pcount button.on{background:var(--gold);color:#fff}
+.pcount button.on{background:var(--gold);color:var(--onacc)}
 </style>
 <div class="pcount only-match" role="group" aria-label="Number of players"><span>Players</span><button type="button" data-n="1">1</button><button type="button" data-n="2">2</button><button type="button" data-n="3">3</button><button type="button" data-n="4">4</button></div>
 <div class="gopts only-match">
@@ -87,7 +98,7 @@ body:not([data-mode="practice"]) .only-practice{display:none!important}
 .nrow input{background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:11px 12px;font:600 17px var(--body)}
 .nbtns{display:flex;gap:8px;flex-wrap:wrap}
 .nbtns button{min-height:46px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:none;font:600 15px var(--body)}
-.nbtns .go{background:var(--gold);color:#fff;border-color:var(--gold)}
+.nbtns .go{background:var(--gold);color:var(--onacc);border-color:var(--gold)}
 .match{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
 .mh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
 .mh b{font:600 14px var(--body);color:var(--muted)}
@@ -125,7 +136,9 @@ body:not([data-mode="practice"]) .only-practice{display:none!important}
 <style>
 .board{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .pc{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px 12px;display:flex;flex-direction:column;gap:2px;position:relative}
-.pc.on{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
+.pc.on{border-color:var(--ring,var(--gold));box-shadow:inset 0 0 0 2px var(--ring,var(--gold)),0 0 24px var(--glow)}
+.pc.on .rem{font-size:clamp(66px,21vw,104px)}
+.board.n3 .pc.on .rem{font-size:clamp(46px,14vw,84px)}
 .pc.on::after{content:"";position:absolute;top:14px;right:12px;width:9px;height:9px;border-radius:50%;background:var(--gold)}
 .pc input{background:none;border:0;color:var(--muted);font:600 15px var(--body);padding:0;width:85%}
 .rem{font:800 clamp(56px,17vw,84px)/.95 var(--display);font-variant-numeric:tabular-nums}
@@ -141,14 +154,14 @@ body:not([data-mode="practice"]) .only-practice{display:none!important}
 .prac b.ph{font:600 14px var(--body);color:var(--muted)}
 .sets{display:flex;flex-wrap:wrap;gap:8px}
 .sets button{min-height:44px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--panel2);font:700 15px var(--body)}
-.sets button.on{border-color:var(--gold);background:var(--gold);color:#fff}
+.sets button.on{border-color:var(--gold);background:var(--gold);color:var(--onacc)}
 .sets button.add{border-style:dashed;background:none;color:var(--gold);border-color:var(--gold)}
 .addset{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:8px}
 .addset input{background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:11px 12px;font:600 16px var(--body)}
 .addset .nbtns{grid-column:1/-1}
 .pgame{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .pgame button{min-height:46px;border-radius:10px;border:1px solid var(--line);background:none;font:800 24px var(--display);color:var(--muted)}
-.pgame button.on{background:var(--gold);color:#fff;border-color:var(--gold)}
+.pgame button.on{background:var(--gold);color:var(--onacc);border-color:var(--gold)}
 .empty{color:var(--muted);font-size:15px;margin:0}
 </style>
 <section class="prac only-practice" id="pracBox" aria-label="Practice set-up">
@@ -216,7 +229,8 @@ body:not([data-mode="practice"]) .only-practice{display:none!important}
 
 <style>
 .mic{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px}
-.micbtn{width:88px;height:88px;border-radius:50%;border:0;background:var(--gold);display:grid;place-items:center;box-shadow:0 6px 18px rgba(15,34,68,.22)}
+.micbtn{width:88px;height:88px;border-radius:50%;border:0;background:var(--gold);color:var(--onacc);display:grid;place-items:center;box-shadow:0 6px 18px var(--shadow)}
+.micbtn.on,.micbtn.tap{color:#fff}
 .micbtn svg{width:38px;height:38px}
 .micbtn.on{background:var(--green)}
 .micbtn.tap{background:var(--warn)}
@@ -228,13 +242,13 @@ body:not([data-mode="practice"]) .only-practice{display:none!important}
 .heard b{font:700 17px var(--body)}
 .heard .said{font:500 14px var(--mono);color:var(--muted);min-height:22px;overflow-wrap:anywhere}
 .heard .res{font:600 15px var(--body);min-height:22px}
-.res.err{color:var(--bad)}.res.ok{color:var(--gold)}
+.res.err{color:var(--bad)}.res.ok{color:var(--ok,var(--gold))}
 .tog{display:flex;align-items:center;gap:8px;font:500 14px var(--body);color:var(--muted)}
 .tog input{width:20px;height:20px;accent-color:var(--green)}
 </style>
 <section class="mic" aria-label="Voice scoring">
   <button class="micbtn" id="micBtn" type="button" aria-label="Tap and say the dart">
-    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3" fill="#fff"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
   </button>
   <div class="heard">
     <b id="micState">Mic off. Tap to start listening</b>
@@ -246,15 +260,15 @@ body:not([data-mode="practice"]) .only-practice{display:none!important}
 
 <style>
 .mult{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-.mult button{min-height:46px;border-radius:10px;border:1px solid var(--line);background:none;font:700 16px var(--body);color:var(--muted)}
-.mult button.on[data-m="1"]{background:var(--fg);color:#fff;border-color:var(--fg)}
+.mult button{min-height:46px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font:700 16px var(--body);color:var(--muted)}
+.mult button.on[data-m="1"]{background:var(--fg);color:var(--onfg);border-color:var(--fg)}
 .mult button.on[data-m="2"]{background:var(--green);color:#fff;border-color:var(--green)}
 .mult button.on[data-m="3"]{background:var(--red);color:#fff;border-color:var(--red)}
 .nums{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 .nums button{min-height:52px;border-radius:10px;border:0;background:var(--panel2);font:800 26px var(--display);font-variant-numeric:tabular-nums}
 .nums button.wide{font:700 15px var(--body);background:var(--panel)}
 .quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.quick button{min-height:48px;border-radius:10px;border:1px solid var(--line);background:none;font:600 15px var(--body)}
+.quick button{min-height:48px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font:600 15px var(--body)}
 </style>
 <section aria-label="Dart pad" style="display:flex;flex-direction:column;gap:8px">
   <div class="mult" id="mult"><button type="button" data-m="1" class="on">Single</button><button type="button" data-m="2">Double</button><button type="button" data-m="3">Treble</button></div>
@@ -267,7 +281,7 @@ details{background:var(--panel);border:1px solid var(--line);border-radius:14px;
 summary{cursor:pointer;font:600 15px var(--body)}
 .typeform{display:flex;gap:8px;margin-top:10px}
 .typeform input{flex:1;background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:12px;font:500 16px var(--body)}
-.typeform button{border:0;border-radius:10px;background:var(--gold);color:#fff;font:700 15px var(--body);padding:0 16px}
+.typeform button{border:0;border-radius:10px;background:var(--gold);color:var(--onacc);font:700 15px var(--body);padding:0 16px}
 .tip{color:var(--muted);font-size:14px;margin:8px 0 0}
 .log{display:flex;flex-direction:column;margin-top:8px;font:500 15px var(--mono)}
 .log div,.log .lrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;padding:8px 0;border:0;border-bottom:1px solid var(--line);background:none;font:inherit;text-align:left;width:100%;color:var(--fg)}
@@ -278,7 +292,7 @@ summary{cursor:pointer;font:600 15px var(--body)}
 .fixrow{display:flex;gap:8px}
 .fixrow input{flex:1;min-width:0;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:700 22px var(--mono)}
 .fixrow button{min-height:48px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:none;font:600 15px var(--body)}
-.fixrow .go{background:var(--gold);color:#fff;border-color:var(--gold)}
+.fixrow .go{background:var(--gold);color:var(--onacc);border-color:var(--gold)}
 .log .ds{color:var(--muted);font-size:13px}
 .log .sc{text-align:right;font-weight:700}.log .lf{text-align:right;color:var(--muted);min-width:4.5em}
 .log .bust .sc{color:var(--bad)}
@@ -325,7 +339,7 @@ summary{cursor:pointer;font:600 15px var(--body)}
 .cmp h2{margin:0;font:800 26px/1.05 var(--display);text-transform:uppercase;letter-spacing:.02em}
 .seg{display:inline-grid;grid-auto-flow:column;gap:4px;background:var(--panel2);border-radius:10px;padding:3px}
 .seg button{min-height:36px;padding:0 12px;border:0;border-radius:8px;background:none;font:600 14px var(--body);color:var(--muted)}
-.seg button.on{background:var(--fg);color:#fff}
+.seg button.on{background:var(--fg);color:var(--onfg)}
 .find{font:600 16px/1.4 var(--body);color:var(--gold);margin:0}
 .chart h3{margin:0 0 6px;font:600 14px var(--body);color:var(--muted)}
 .brow{display:grid;grid-template-columns:minmax(0,6.5em) minmax(0,1fr) 8.6em;gap:8px;align-items:center;padding:5px 0}
@@ -334,7 +348,7 @@ summary{cursor:pointer;font:600 15px var(--body)}
 .brow .bt i{position:absolute;inset:0 auto 0 0;border-radius:0 4px 4px 0;background:var(--gold)}
 .brow .bv{font:600 14px var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
 .brow .bv small{color:var(--muted);font-weight:500}
-.brow .best{font:700 11px var(--body);color:#fff;background:var(--gold);border-radius:999px;padding:1px 6px;margin-left:4px}
+.brow .best{font:700 11px var(--body);color:var(--onacc);background:var(--gold);border-radius:999px;padding:1px 6px;margin-left:4px}
 .recent{display:flex;flex-direction:column;margin-top:8px}
 .recent div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
 .recent button,.setedit button{min-height:40px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:none;font:600 13px var(--body)}
@@ -361,7 +375,7 @@ summary{cursor:pointer;font:600 15px var(--body)}
 .hb path.sel{stroke:var(--fg);stroke-width:2.2}
 .hinfo{font:600 15px var(--body);min-height:22px;text-align:center}
 .hscale{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;font:500 12px var(--mono);color:var(--muted)}
-.hscale i{height:10px;border-radius:4px;background:linear-gradient(90deg,rgba(31,95,214,.14),rgba(31,95,214,1))}
+.hscale i{height:10px;border-radius:4px;background:linear-gradient(90deg,rgba(var(--heat),.14),rgba(var(--heat),1))}
 .htop{display:flex;flex-wrap:wrap;gap:6px}
 .htop span{font:600 13px var(--body);padding:4px 9px;border-radius:999px;background:var(--panel2);border:1px solid var(--line)}
 .htop span b{font-family:var(--mono);color:var(--gold);font-weight:600}
@@ -396,6 +410,8 @@ summary{cursor:pointer;font:600 15px var(--body)}
     <select id="nSel"><option>1</option><option selected>2</option><option>3</option><option>4</option></select>
     <label class="lbl" for="bigSel">Longer game</label>
     <select id="bigSel"><option value="">Choose…</option><option value="1001">1001</option></select>
+    <label class="lbl" for="skinSel">Colour theme</label>
+    <select id="skinSel"><option value="scoreboard">Scoreboard (yellow and navy)</option><option value="stage">Stage night (dark)</option><option value="board">Classic board (green and cream)</option><option value="soft">Soft (pale yellow and white)</option></select>
     <label class="lbl" for="callOn">Caller voice (can confuse the mic)</label>
     <input type="checkbox" id="callOn" checked>
     <label class="lbl" for="engSel">Listener</label>
@@ -411,8 +427,8 @@ summary{cursor:pointer;font:600 15px var(--body)}
 </div>
 
 <style>
-.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--gold);color:#fff;font:700 16px var(--body);padding:12px 18px;border-radius:999px;box-shadow:0 6px 24px rgba(15,34,68,.25);z-index:30;text-align:center;max-width:90vw}
-.winbox{position:fixed;inset:0;z-index:20;background:rgba(15,34,68,.55);display:flex;align-items:center;justify-content:center;padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px))}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--gold);color:var(--onacc);font:700 16px var(--body);padding:12px 18px;border-radius:999px;box-shadow:0 6px 24px rgba(15,34,68,.25);z-index:30;text-align:center;max-width:90vw}
+.winbox{position:fixed;inset:0;z-index:20;background:var(--veil);display:flex;align-items:center;justify-content:center;padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px))}
 #confetti{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .wincard{position:relative;width:100%;max-width:400px;background:var(--panel);border:2px solid var(--gold);border-radius:18px;padding:22px 18px 18px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
 .winkick{font:700 13px var(--body);color:var(--gold)}
@@ -423,7 +439,7 @@ summary{cursor:pointer;font:600 15px var(--body)}
 .winstats div{background:var(--panel2);border-radius:10px;padding:8px 4px}
 .winstats dt{font:600 12px var(--body);color:var(--muted)}
 .winstats dd{margin:2px 0 0;font:800 26px var(--display);font-variant-numeric:tabular-nums}
-.wincard .go{width:100%;min-height:52px;border:0;border-radius:12px;background:var(--gold);color:#fff;font:700 17px var(--body)}
+.wincard .go{width:100%;min-height:52px;border:0;border-radius:12px;background:var(--gold);color:var(--onacc);font:700 17px var(--body)}
 .winscore{margin:0;color:var(--muted);font-size:14px}
 @media (prefers-reduced-motion:no-preference){.wincard{animation:pop .45s cubic-bezier(.2,1.4,.4,1)}@keyframes pop{from{transform:scale(.85);opacity:0}}}
 </style>
@@ -977,6 +993,13 @@ $("#nSel").onchange=e=>setPlayers(+e.target.value);
 document.querySelectorAll(".pcount button").forEach(b=>b.onclick=()=>setPlayers(+b.dataset.n));
 $("#newBtn").onclick=()=>askNew("Start a new game? This game's scores will be cleared.",()=>{});
 $("#callOn").checked=P.call;$("#langSel").value=P.lang;
+const SKINS=[["scoreboard","Scoreboard"],["stage","Stage night"],["board","Classic board"],["soft","Soft"]];
+function applySkin(k,announce){P.skin=k;if(k==="scoreboard")delete document.documentElement.dataset.skin;else document.documentElement.dataset.skin=k;
+  $("#skinSel").value=k;try{document.querySelector('meta[name="theme-color"]').content=getComputedStyle(document.documentElement).getPropertyValue("--meta").trim()}catch(e){}
+  save();if(announce){try{renderHeat()}catch(e){}}if(announce)result(`Theme: ${SKINS.find(x=>x[0]===k)[1]}.`,"ok")}
+applySkin(P.skin||"scoreboard",false);
+$("#skinSel").onchange=e=>applySkin(e.target.value,true);
+$("#skinBtn").onclick=()=>{const i=SKINS.findIndex(x=>x[0]===(P.skin||"scoreboard"));applySkin(SKINS[(i+1)%SKINS.length][0],true)};
 $("#callOn").onchange=e=>{P.call=e.target.checked;save();if(!P.call)try{speechSynthesis.cancel()}catch(_){}};
 $("#langSel").onchange=e=>{P.lang=e.target.value;save()};
 $("#gapSel").value=String(P.gap||1200);$("#gapSel").onchange=e=>{P.gap=+e.target.value;save()};
@@ -1185,12 +1208,12 @@ const bedName=k=>{const[n,m]=k.split(":").map(Number);return n===25?(m===2?"Bull
 function heatCounts(list){const c={},t={n:0,miss:0};for(const[n,m]of list){t.n++;if(!n){t.miss++;continue}const k=`${n}:${m}`;c[k]=(c[k]||0)+1}return{c,t}}
 function drawHeat(box,list,emptyText){
   const{c,t}=heatCounts(list),mx=Math.max(0,...Object.values(c)),hb=box.querySelector("[data-board]");
-  const fill=b=>{const v=c[b.k]||0;if(!v)return b.i%2?"#e3ebf8":"#f3f7fd";const f=Math.pow(v/mx,.75);return`rgba(31,95,214,${(.14+.86*f).toFixed(3)})`};
+  const fill=b=>{const v=c[b.k]||0;if(!v)return b.i%2?"var(--bed1)":"var(--bed2)";const f=Math.pow(v/mx,.75);return`rgba(var(--heat),${(.14+.86*f).toFixed(3)})`};
   const nums=ORDER.map((n,i)=>{const a=i*18*Math.PI/180;return`<text x="${(185*Math.sin(a)).toFixed(1)}" y="${(-185*Math.cos(a)+5).toFixed(1)}">${n}</text>`}).join("");
   hb.innerHTML=`<svg viewBox="-205 -205 410 410" role="img" aria-label="Dartboard heat map, ${t.n} darts">
-    <circle r="200" fill="#0f2244"/><circle r="${HR.do+2}" fill="#9fb3d6"/>
-    ${BEDS.map(b=>`<path d="${b.d}" fill="${fill(b)}" ${b.rule?`fill-rule="${b.rule}"`:""} stroke="#9fb3d6" stroke-width=".8" data-k="${b.k}"><title>${bedName(b.k)}: ${c[b.k]||0}</title></path>`).join("")}
-    <g fill="#ffffff" font-family="IBM Plex Mono, monospace" font-size="15" font-weight="600" text-anchor="middle">${nums}</g></svg>`;
+    <circle r="200" style="fill:var(--surround)"/><circle r="${HR.do+2}" style="fill:var(--bedline)"/>
+    ${BEDS.map(b=>`<path d="${b.d}" style="fill:${fill(b)};stroke:var(--bedline)" ${b.rule?`fill-rule="${b.rule}"`:""} stroke-width=".8" data-k="${b.k}"><title>${bedName(b.k)}: ${c[b.k]||0}</title></path>`).join("")}
+    <g style="fill:var(--nums)" font-family="IBM Plex Mono, monospace" font-size="15" font-weight="600" text-anchor="middle">${nums}</g></svg>`;
   box.querySelector("[data-max]").textContent=mx?`${mx} dart${mx>1?"s":""}`:"more";
   const top=Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,6);
   box.querySelector(".htop").innerHTML=top.map(([k,v])=>`<span>${esc(bedName(k))} <b>${Math.round(v/t.n*100)}%</b></span>`).join("");

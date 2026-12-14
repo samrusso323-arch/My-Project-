@@ -350,9 +350,41 @@ summary{cursor:pointer;font:600 15px var(--body)}
   <div class="chart"><h3>3-dart average</h3><div id="barsAvg"></div></div>
   <div class="chart"><h3>Checkout rate (checkouts ÷ darts thrown at a double)</h3><div id="barsCo"></div></div>
   <div class="scroll"><table class="stats" id="cmpTable"></table></div>
+  <style>
+.heat{display:flex;flex-direction:column;gap:10px}
+.heat .hh{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.heat h3{margin:0;font:600 15px var(--body)}
+.heat select{background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:9px 10px;font:600 15px var(--body);max-width:100%}
+.hb{width:100%;max-width:420px;aspect-ratio:1;align-self:center;touch-action:manipulation}
+.hb svg{width:100%;height:100%;display:block}
+.hb path{cursor:pointer}
+.hb path.sel{stroke:var(--fg);stroke-width:2.2}
+.hinfo{font:600 15px var(--body);min-height:22px;text-align:center}
+.hscale{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;font:500 12px var(--mono);color:var(--muted)}
+.hscale i{height:10px;border-radius:4px;background:linear-gradient(90deg,rgba(231,180,76,.14),rgba(231,180,76,1))}
+.htop{display:flex;flex-wrap:wrap;gap:6px}
+.htop span{font:600 13px var(--body);padding:4px 9px;border-radius:999px;background:var(--panel2);border:1px solid var(--line)}
+.htop span b{font-family:var(--mono);color:var(--gold);font-weight:600}
+.hnote{font:500 13px var(--body);color:var(--muted);margin:0}
+</style>
+  <div class="heat" id="heatP">
+    <div class="hh"><h3>Where the darts land</h3><select id="heatPSel" aria-label="Dart set to show"></select></div>
+    <div class="hb" data-board></div><div class="hinfo" aria-live="polite"></div>
+    <div class="hscale"><span>fewer</span><i></i><span data-max>more</span></div>
+    <div class="htop"></div><p class="hnote"></p>
+  </div>
   <details><summary>Recent practice legs</summary><div class="recent" id="recent"></div></details>
   <details><summary>Rename or remove sets</summary><div class="setedit" id="setEdit"></div></details>
 </section>
+<details class="only-match" id="heatMBox">
+  <summary>Where the darts land</summary>
+  <div class="heat" id="heatM" style="margin-top:10px">
+    <div class="hh"><h3>This game</h3><select id="heatMSel" aria-label="Player to show"></select></div>
+    <div class="hb" data-board></div><div class="hinfo" aria-live="polite"></div>
+    <div class="hscale"><span>fewer</span><i></i><span data-max>more</span></div>
+    <div class="htop"></div><p class="hnote"></p>
+  </div>
+</details>
 <details class="only-match">
   <summary>Match stats</summary>
   <div class="scroll"><table class="stats" id="stats"></table></div>
@@ -626,7 +658,7 @@ function scoreTurnStats(p,total){
   p.best=Math.max(p.best,total);p.legBest=Math.max(p.legBest||0,total)}
 function endTurn(bust,why){
   const p=G.players[G.cur],total=bust?0:turnSum();
-  G.log.push({who:G.cur,score:total,bust,left:p.rem-total,darts:G.turn.map(slotLab).join(" ")});
+  G.log.push({who:G.cur,score:total,bust,left:p.rem-total,darts:G.turn.map(slotLab).join(" "),ds:G.turn.map(d=>[d.n,d.m])});
   p.darts+=3;p.legDarts+=3;p.last=bust?"Bust":total;
   if(!bust){p.rem-=total;p.scored+=total;p.legScored+=total;scoreTurnStats(p,total)}
   G.turn=[];G.cur=(G.cur+1)%G.players.length;save();render();
@@ -638,7 +670,7 @@ function endTurn(bust,why){
 }
 function winLeg(){
   const p=G.players[G.cur],total=turnSum(),n=G.turn.length,dartsTxt=G.turn.map(slotLab).join(", ");
-  G.log.push({who:G.cur,score:total,bust:false,left:0,darts:G.turn.map(slotLab).join(" ")});
+  G.log.push({who:G.cur,score:total,bust:false,left:0,darts:G.turn.map(slotLab).join(" "),ds:G.turn.map(d=>[d.n,d.m])});
   p.darts+=n;p.legDarts+=n;p.last=total;p.rem=0;p.scored+=total;p.legScored+=total;scoreTurnStats(p,total);
   p.hiOut=Math.max(p.hiOut,total);p.legs++;
   if(!Array.isArray(G.legs))G.legs=[];G.legs.push({who:G.cur,darts:p.legDarts,out:total,avg:p.legDarts?+(p.legScored/p.legDarts*3).toFixed(1):0});
@@ -967,7 +999,7 @@ function render(){
       (G.bestOf>1&&!G.prac?`<span class="legs" aria-label="${p.legs} legs won">${Array.from({length:G.bestOf},(_,k)=>`<i class="${k<p.legs?"w":""}"></i>`).join("")}</span>`:"");
     const inp=el.querySelector("input");inp.value=p.name;inp.oninput=()=>{p.name=inp.value.trim()||`Player ${i+1}`;save();renderTurn();renderLog();renderStats()};
     b.appendChild(el)});
-  renderTurn();renderLog();renderStats();renderCalc();renderMatch();renderPractice();
+  renderTurn();renderLog();renderStats();renderCalc();renderMatch();renderPractice();renderHeat();
 }
 function renderBack(){const u=undoStack[undoStack.length-1];$("#backBtn").disabled=!u;$("#backWhat").textContent=u?`Removes ${u.what}`:"Nothing to go back to yet"}
 function renderTurn(){
@@ -1010,7 +1042,7 @@ function fixTurn(i,t){
     if(left===0){G=JSON.parse(before);return e===target?"That would be a checkout. Use Go back to return to that turn, then say the checkout darts.":"That change would turn a later turn into a checkout. Use Go back instead."}
     if(left<0||(G.out==="double"&&left===1)){e.bust=true;e.score=0;e.left=r}
     else{e.bust=false;e.score=said;e.left=left;rems[e.who]=left}
-    if(e===target)e.darts=`fixed to ${t}`;
+    if(e===target){e.darts=`fixed to ${t}`;e.ds=null}
   }
   // bring every player's totals and stats in line with the corrected turns
   entries.forEach((e,k)=>{const nw=e.bust?0:e.score;if(nw===old[k])return;const p=G.players[e.who];
@@ -1055,7 +1087,7 @@ $("#winNext").onclick=()=>{
   if(!(winCtx&&winCtx.prac))return nextLegPlain();
   const p=G.players[0],x=curSet();let start=0;for(let k=G.log.length-1;k>=0;k--){if(G.log[k].leg){start=k+1;break}}
   const turns=G.log.slice(start).filter(r=>!r.leg),f9=turns.slice(0,3);
-  if(x)PX.recs.push({id:Date.now().toString(36),set:x.id,game:G.start,darts:p.legDarts,pts:p.legScored,f9p:f9.reduce((a,r)=>a+(r.bust?0:r.score),0),f9d:Math.min(9,p.legDarts),
+  if(x)PX.recs.push({id:Date.now().toString(36),set:x.id,game:G.start,hits:turns.flatMap(r=>r.ds||[]),darts:p.legDarts,pts:p.legScored,f9p:f9.reduce((a,r)=>a+(r.bust?0:r.score),0),f9d:Math.min(9,p.legDarts),
     dd:G.prac.dd,out:winCtx.total,c180:turns.filter(r=>r.score===180).length,c140:turns.filter(r=>r.score>=140&&r.score<180).length,c100:turns.filter(r=>r.score>=100&&r.score<140).length,at:Date.now()});
   $("#winBox").hidden=true;winOpen=false;G.log.push({leg:true});G.prac.dd=0;
   p.rem=G.start;p.legDarts=0;p.legScored=0;p.legBest=0;p.last=null;G.turn=[];G.cur=0;undoStack=[];save();render();
@@ -1109,6 +1141,55 @@ $("#setEdit").addEventListener("click",e=>{const b=e.target.closest("button[data
   PX.sets=PX.sets.filter(q=>q.id!==x.id);PX.recs=PX.recs.filter(q=>q.set!==x.id);
   if(PX.setId===x.id){PX.setId=PX.sets[0]?PX.sets[0].id:null;const U=undoStack;G=pracNewG();undoStack=U}
   savePX();render();result(`Removed ${x.name}.`,"ok")});
+/* ---------- dartboard heat map ----------
+   Each dart is known by number and ring, not exact spot, so a whole bed lights up.
+   One hue (gold) gets brighter with more darts; tap a bed for its count. */
+const ORDER=[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];   // numbers clockwise from the top
+const HR={bull:6.35,outer:15.9,ti:99,to:107,di:162,do:170};          // ring radii in mm
+function sector(r1,r2,a1,a2){const P=(r,a)=>{const t=a*Math.PI/180;return`${(r*Math.sin(t)).toFixed(2)} ${(-r*Math.cos(t)).toFixed(2)}`};
+  return`M${P(r2,a1)}A${r2} ${r2} 0 0 1 ${P(r2,a2)}L${P(r1,a2)}A${r1} ${r1} 0 0 0 ${P(r1,a1)}Z`}
+const ring=r=>`M0 ${-r}A${r} ${r} 0 1 1 0 ${r}A${r} ${r} 0 1 1 0 ${-r}Z`;
+const BEDS=(()=>{const b=[];ORDER.forEach((n,i)=>{const a1=i*18-9,a2=i*18+9;
+    b.push({k:`${n}:1`,d:sector(HR.outer,HR.ti,a1,a2),i},{k:`${n}:3`,d:sector(HR.ti,HR.to,a1,a2),i},{k:`${n}:1`,d:sector(HR.to,HR.di,a1,a2),i},{k:`${n}:2`,d:sector(HR.di,HR.do,a1,a2),i})});
+  b.push({k:"25:1",d:`${ring(HR.outer)}${ring(HR.bull)}`,rule:"evenodd",i:1},{k:"25:2",d:ring(HR.bull),i:0});return b})();
+const bedName=k=>{const[n,m]=k.split(":").map(Number);return n===25?(m===2?"Bull":"Outer bull (25)"):`${["","Single","Double","Treble"][m]} ${n}`};
+function heatCounts(list){const c={},t={n:0,miss:0};for(const[n,m]of list){t.n++;if(!n){t.miss++;continue}const k=`${n}:${m}`;c[k]=(c[k]||0)+1}return{c,t}}
+function drawHeat(box,list,emptyText){
+  const{c,t}=heatCounts(list),mx=Math.max(0,...Object.values(c)),hb=box.querySelector("[data-board]");
+  const fill=b=>{const v=c[b.k]||0;if(!v)return b.i%2?"#25392f":"#1d2f27";const f=Math.pow(v/mx,.75);return`rgba(231,180,76,${(.14+.86*f).toFixed(3)})`};
+  const nums=ORDER.map((n,i)=>{const a=i*18*Math.PI/180;return`<text x="${(185*Math.sin(a)).toFixed(1)}" y="${(-185*Math.cos(a)+5).toFixed(1)}">${n}</text>`}).join("");
+  hb.innerHTML=`<svg viewBox="-205 -205 410 410" role="img" aria-label="Dartboard heat map, ${t.n} darts">
+    <circle r="200" fill="#13201b"/><circle r="${HR.do+2}" fill="#2c4339"/>
+    ${BEDS.map(b=>`<path d="${b.d}" fill="${fill(b)}" ${b.rule?`fill-rule="${b.rule}"`:""} stroke="#2c4339" stroke-width=".8" data-k="${b.k}"><title>${bedName(b.k)}: ${c[b.k]||0}</title></path>`).join("")}
+    <g fill="#9fb0a6" font-family="IBM Plex Mono, monospace" font-size="15" font-weight="600" text-anchor="middle">${nums}</g></svg>`;
+  box.querySelector("[data-max]").textContent=mx?`${mx} dart${mx>1?"s":""}`:"more";
+  const top=Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,6);
+  box.querySelector(".htop").innerHTML=top.map(([k,v])=>`<span>${esc(bedName(k))} <b>${Math.round(v/t.n*100)}%</b></span>`).join("");
+  box.querySelector(".hinfo").textContent=t.n?`${t.n} darts · ${t.miss} miss${t.miss===1?"":"es"} (${Math.round(t.miss/t.n*100)}%). Tap a bed for its count.`:emptyText;
+  box.querySelector(".hnote").textContent="Darts said as a plain number (like \"40\") are placed on the double. Darts thrown before this update aren't on the map.";
+  box._c=c;box._t=t;
+}
+function heatTap(e){const pth=e.target.closest("path[data-k]");if(!pth)return;const box=e.currentTarget.closest(".heat"),k=pth.dataset.k,v=(box._c||{})[k]||0,n=(box._t||{}).n||0;
+  box.querySelectorAll("path.sel").forEach(x=>x.classList.remove("sel"));box.querySelectorAll(`path[data-k="${k}"]`).forEach(x=>{x.classList.add("sel");x.parentNode.appendChild(x)});
+  box.querySelector(".hinfo").textContent=`${bedName(k)}: ${v} dart${v===1?"":"s"}${n?` (${Math.round(v/n*100)}% of ${n})`:""}`}
+document.querySelectorAll(".heat [data-board]").forEach(el=>el.addEventListener("click",heatTap));
+function renderHeat(){
+  if(MODE==="practice"){
+    const sel=$("#heatPSel"),want=sel.dataset.picked?sel.value:(PX.setId||"all");
+    sel.innerHTML=`<option value="all">All sets</option>`+PX.sets.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("");
+    sel.value=[...sel.options].some(o=>o.value===want)?want:"all";
+    const recs=PX.recs.filter(q=>(sel.value==="all"||q.set===sel.value)&&(PX.filter==="all"||String(q.game)===PX.filter));
+    drawHeat($("#heatP"),recs.flatMap(q=>q.hits||[]),"Finish a practice leg and the board lights up where your darts went.");
+  }else if(!$("#heatMBox").hidden){
+    const sel=$("#heatMSel"),want=sel.value===""?String(G.cur):sel.value;
+    sel.innerHTML=G.players.map((p,i)=>`<option value="${i}">${esc(p.name)}</option>`).join("")+(G.players.length>1?`<option value="all">Everyone</option>`:"");
+    sel.value=[...sel.options].some(o=>o.value===want)?want:"0";
+    const who=sel.value==="all"?null:+sel.value;
+    const list=G.log.filter(r=>!r.leg&&(who===null||r.who===who)).flatMap(r=>r.ds||[]).concat(who===null||who===G.cur?G.turn.map(d=>[d.n,d.m]):[]);
+    drawHeat($("#heatM"),list,"Throw a few darts and the board lights up where they land.");
+  }
+}
+$("#heatPSel").onchange=e=>{e.target.dataset.picked="1";renderHeat()};$("#heatMSel").onchange=renderHeat;
 function renderStats(){
   const rows=G.players.map(p=>`<tr><td>${esc(p.name)}</td><td>${p.darts?(p.scored/p.darts*3).toFixed(1):"–"}</td><td>${p.darts}</td><td>${p.t180}</td><td>${p.t140}</td><td>${p.t100}</td><td>${p.best||"–"}</td><td>${p.hiOut||"–"}</td><td>${p.legs}</td></tr>`).join("");
   $("#stats").innerHTML=`<thead><tr><th>Player</th><th>Avg</th><th>Darts</th><th>180</th><th>140+</th><th>100+</th><th>Best</th><th>Best out</th><th>Legs</th></tr></thead><tbody>${rows}</tbody>`;

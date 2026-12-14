@@ -375,7 +375,7 @@ summary{cursor:pointer;font:600 15px var(--body)}
 .hb path.sel{stroke:var(--fg);stroke-width:2.2}
 .hinfo{font:600 15px var(--body);min-height:22px;text-align:center}
 .hscale{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;font:500 12px var(--mono);color:var(--muted)}
-.hscale i{height:10px;border-radius:4px;background:linear-gradient(90deg,rgba(var(--heat),.14),rgba(var(--heat),1))}
+.hscale i{height:10px;border-radius:4px;background:linear-gradient(90deg,#fff38c,#ffb800)}
 .htop{display:flex;flex-wrap:wrap;gap:6px}
 .htop span{font:600 13px var(--body);padding:4px 9px;border-radius:999px;background:var(--panel2);border:1px solid var(--line)}
 .htop span b{font-family:var(--mono);color:var(--gold);font-weight:600}
@@ -1208,12 +1208,14 @@ const bedName=k=>{const[n,m]=k.split(":").map(Number);return n===25?(m===2?"Bull
 function heatCounts(list){const c={},t={n:0,miss:0};for(const[n,m]of list){t.n++;if(!n){t.miss++;continue}const k=`${n}:${m}`;c[k]=(c[k]||0)+1}return{c,t}}
 function drawHeat(box,list,emptyText){
   const{c,t}=heatCounts(list),mx=Math.max(0,...Object.values(c)),hb=box.querySelector("[data-board]");
-  const fill=b=>{const v=c[b.k]||0;if(!v)return b.i%2?"var(--bed1)":"var(--bed2)";const f=Math.pow(v/mx,.75);return`rgba(var(--heat),${(.14+.86*f).toFixed(3)})`};
+  // Real board colours; beds that were hit turn yellow, pale for a few darts up to deep gold for the most.
+  const base=b=>{const[n,m]=b.k.split(":").map(Number);if(n===25)return m===2?"#d7262b":"#1a8a43";return m===1?(b.i%2?"#f3e6c4":"#161616"):(b.i%2?"#1a8a43":"#d7262b")};
+  const fill=b=>{const v=c[b.k]||0;if(!v)return base(b);const f=Math.pow(v/mx,.75),L=(a,z)=>Math.round(a+(z-a)*f);return`rgb(255,${L(243,184)},${L(140,0)})`};
   const nums=ORDER.map((n,i)=>{const a=i*18*Math.PI/180;return`<text x="${(185*Math.sin(a)).toFixed(1)}" y="${(-185*Math.cos(a)+5).toFixed(1)}">${n}</text>`}).join("");
   hb.innerHTML=`<svg viewBox="-205 -205 410 410" role="img" aria-label="Dartboard heat map, ${t.n} darts">
-    <circle r="200" style="fill:var(--surround)"/><circle r="${HR.do+2}" style="fill:var(--bedline)"/>
-    ${BEDS.map(b=>`<path d="${b.d}" style="fill:${fill(b)};stroke:var(--bedline)" ${b.rule?`fill-rule="${b.rule}"`:""} stroke-width=".8" data-k="${b.k}"><title>${bedName(b.k)}: ${c[b.k]||0}</title></path>`).join("")}
-    <g style="fill:var(--nums)" font-family="IBM Plex Mono, monospace" font-size="15" font-weight="600" text-anchor="middle">${nums}</g></svg>`;
+    <circle r="200" fill="#0c0c0c"/><circle r="${HR.do+2}" fill="#9a9a9a"/>
+    ${BEDS.map(b=>`<path d="${b.d}" fill="${fill(b)}" stroke="#9a9a9a" ${b.rule?`fill-rule="${b.rule}"`:""} stroke-width=".8" data-k="${b.k}"><title>${bedName(b.k)}: ${c[b.k]||0}</title></path>`).join("")}
+    <g fill="#ffffff" font-family="IBM Plex Mono, monospace" font-size="15" font-weight="600" text-anchor="middle">${nums}</g></svg>`;
   box.querySelector("[data-max]").textContent=mx?`${mx} dart${mx>1?"s":""}`:"more";
   const top=Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,6);
   box.querySelector(".htop").innerHTML=top.map(([k,v])=>`<span>${esc(bedName(k))} <b>${Math.round(v/t.n*100)}%</b></span>`).join("");

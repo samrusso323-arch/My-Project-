@@ -611,9 +611,17 @@ try{const s=JSON.parse(localStorage.getItem("ocheCaller")||"null");
   if(s&&Array.isArray(s.U))window.__savedUndo=s.U;
   if(s&&s.P){Object.assign(P,s.P);if(!s.P.gap)P.gap=1200;if(s.P.v!==3){P.call=false;P.v=3}}}catch(e){}
 let undoStack=(window.__savedUndo||[]).filter(u=>u&&u.g);
-const save=()=>{if(MODE==="practice"){savePX();return}try{localStorage.setItem("ocheCaller",JSON.stringify({G,P,U:undoStack.slice(-40)}))}catch(e){try{localStorage.setItem("ocheCaller",JSON.stringify({G,P,U:undoStack.slice(-8)}))}catch(_){}}};
+// saving to the phone is batched (at most every 0.6 s, and always when leaving the page),
+// and only the last 12 "Go back" steps are kept on disk, so long matches stay light
+let saveT=null;
+function saveNow(){clearTimeout(saveT);saveT=null;
+  if(MODE==="practice"){savePX();return}
+  for(const keep of[12,4,0]){try{localStorage.setItem("ocheCaller",JSON.stringify({G,P,U:keep?undoStack.slice(-keep):[]}));return}catch(e){}}}
+const save=()=>{if(!saveT)saveT=setTimeout(saveNow,600)};
+addEventListener("pagehide",()=>saveNow());
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")saveNow()});
 // every change is recorded with a plain description of what "Go back" would remove
-const snap=what=>{undoStack.push({g:JSON.stringify(G),what:what||"the last entry"});if(undoStack.length>150)undoStack.shift()};
+const snap=what=>{undoStack.push({g:JSON.stringify(G),what:what||"the last entry"});if(undoStack.length>60)undoStack.shift()};
 OUTMODE=G.out;
 const gameStarted=()=>G.log.some(r=>!r.leg)||G.turn.length>0;
 function result(t,kind){const r=$("#res");r.textContent=t;r.className="res "+(kind||"")}
@@ -829,23 +837,29 @@ $("#micBtn").onclick=()=>{
    downloads once and is kept on the phone. If it can't run, the app falls back to iPhone dictation. */
 const ENGINE=window.__OCHE_ENGINE||{
   js:["https://cdn.jsdelivr.net/npm/vosk-browser@0.0.8/dist/vosk.js","https://raw.githack.com/samrusso323-arch/My-Project-/gh-pages/vendor/vosk.js"],
-  model:["https://ccoreilly.github.io/vosk-browser/models/vosk-model-small-en-us-0.15.tar.gz","https://raw.githubusercontent.com/samrusso323-arch/My-Project-/gh-pages/vendor/vosk-model-small-en-us-0.15.tar.gz"]};
+  // a slimmed darts-only model (27 MB, about a third less memory); the full model is the fallback
+  model:["https://raw.githubusercontent.com/samrusso323-arch/My-Project-/gh-pages/vendor/darts-model.tar.gz","https://ccoreilly.github.io/vosk-browser/models/vosk-model-small-en-us-0.15.tar.gz"]};
 const VOCAB="zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty treble triple double single bull bullseye outer miss missed undo next leg player new game bust tops top no score oops go back wrong correction".split(" ");
 const eng={state:"idle",model:null,rec:null,ctx:null,stream:null,node:null,on:false,loadP:null,pct:0,lvlAt:0};
 const useEngine=()=>(P.engine||"builtin")==="builtin"&&eng.state!=="failed";
 function loadScript(src){return new Promise((ok,no)=>{const t=document.createElement("script");t.src=src;t.async=true;t.onload=ok;t.onerror=no;document.head.appendChild(t)})}
-async function modelBlob(){
-  const KEY="https://oche.local/vosk-model-small-en-us-0.15";
-  try{const c=await caches.open("oche-v1"),hit=await c.match(KEY);if(hit){eng.pct=100;return await hit.blob()}}catch(e){}
+const MODEL_CACHE="oche-v2",MODEL_KEY="https://oche.local/darts-model-1";
+// get the model onto the phone once; later visits read it from there
+async function cacheModel(){
+  try{const c=await caches.open(MODEL_CACHE);if(await c.match(MODEL_KEY)){eng.pct=100;return true}}catch(e){return false}
+  try{caches.delete("oche-v1")}catch(e){}   // the older, bigger model
   for(const url of ENGINE.model){
     try{const res=await fetch(url);if(!res.ok)throw new Error(res.status);
-      const total=+res.headers.get("content-length")||41184862,rd=res.body.getReader(),parts=[];let got=0;
+      const total=+res.headers.get("content-length")||27520966,rd=res.body.getReader();let parts=[],got=0;
       for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;eng.pct=Math.min(99,Math.round(got/total*100));engUI()}
-      const blob=new Blob(parts,{type:"application/gzip"});
-      try{const c=await caches.open("oche-v1");await c.put(KEY,new Response(blob))}catch(e){}
-      eng.pct=100;return blob}catch(e){}
+      const blob=new Blob(parts,{type:"application/gzip"});parts=null;
+      const c=await caches.open(MODEL_CACHE);await c.put(MODEL_KEY,new Response(blob));eng.pct=100;return true}catch(e){}
   }
-  throw new Error("model download failed");
+  return false;
+}
+async function modelURL(){
+  if(await cacheModel()){try{const hit=await(await caches.open(MODEL_CACHE)).match(MODEL_KEY);if(hit)return{url:URL.createObjectURL(await hit.blob()),temp:true}}catch(e){}}
+  return{url:ENGINE.model[0],temp:false};   // no storage (e.g. Private Browsing): let the engine fetch it itself
 }
 function engineLoad(){
   if(eng.loadP)return eng.loadP;
@@ -853,8 +867,9 @@ function engineLoad(){
   eng.loadP=(async()=>{
     if(!window.Vosk){for(const src of ENGINE.js){try{await loadScript(src);if(window.Vosk)break}catch(e){}}}
     if(!window.Vosk)throw new Error("engine script failed");
-    const url=URL.createObjectURL(await modelBlob());
-    eng.model=await Vosk.createModel(url,-1);
+    const m=await modelURL();
+    try{eng.model=await Vosk.createModel(m.url,-1)}finally{if(m.temp)URL.revokeObjectURL(m.url)}   // let go of our copy once the engine has it
+    if(eng.model.on)eng.model.on("error",()=>{eng.state="failed";eng.on=false;engUI();result("The built-in listener stopped. Switched to iPhone dictation; tap the mic to carry on.","err");P.engine="dictation";$("#engSel").value="dictation";save()});
     eng.state="ready";engUI();return eng.model;
   })().catch(e=>{eng.state="failed";eng.loadP=null;engUI();
     result("The built-in listener couldn't load, so the app is using iPhone dictation instead.","err");throw e});
@@ -865,6 +880,16 @@ function onEngineText(t){
   if(!text||speaking)return;
   beat();handle([text],text);
 }
+// crash guard: mark "listener running"; a clean exit or going to the background clears the mark.
+// If the page comes back with the mark still set, it died while listening (on iPhone: out of memory).
+const LIVE_KEY="ocheEngineLive";
+const markLive=on=>{try{on?localStorage.setItem(LIVE_KEY,String(Date.now())):localStorage.removeItem(LIVE_KEY)}catch(e){}};
+addEventListener("pagehide",()=>markLive(false));
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")markLive(false);else if(eng.on)markLive(true)});
+(()=>{try{if(!localStorage.getItem(LIVE_KEY))return;markLive(false);
+  const n=(+localStorage.getItem("ocheEngineCrashes")||0)+1;localStorage.setItem("ocheEngineCrashes",String(n));
+  if(n>=2&&(P.engine||"builtin")==="builtin"){P.engine="dictation";localStorage.setItem("ocheEngineCrashes","0");save();
+    setTimeout(()=>{$("#engSel").value="dictation";result("The page restarted while the built-in listener was on, so this phone may not have enough memory for it. Switched to iPhone dictation. You can switch back under Players and voice.","err")},300)}}catch(e){}})();
 async function engineStart(){
   // everything that needs the tap happens first, before any waiting
   const AC=window.AudioContext||window.webkitAudioContext;
@@ -889,20 +914,24 @@ async function engineStart(){
         const lv=eng.on?Math.min(1,Math.sqrt(s/(d.length/8))*7):0;$("#lvl").style.width=(lv*100).toFixed(0)+"%"}};
     src.connect(node);node.connect(eng.ctx.destination);eng.node=node;
   }
-  engUI();result("Listening. Just say your darts, like \"twenty, twenty, twenty\".","ok");
+  markLive(true);engUI();result("Listening. Just say your darts, like \"twenty, twenty, twenty\".","ok");
+  setTimeout(()=>{if(eng.on)try{localStorage.setItem("ocheEngineCrashes","0")}catch(e){}},120000);   // two calm minutes: not crashing
 }
-function engineStop(){eng.on=false;$("#lvl").style.width="0";engUI();result("Mic off. Tap it to start listening again.","ok")}
+function engineStop(){eng.on=false;markLive(false);$("#lvl").style.width="0";try{eng.ctx&&eng.ctx.suspend()}catch(e){}engUI();result("Mic off. Tap it to start listening again.","ok")}
 function engUI(){
   if(!useEngine()){micUI();return}
   const b=$("#micBtn"),ctxOk=!eng.ctx||eng.ctx.state==="running";
   b.classList.toggle("on",eng.on&&eng.state==="ready"&&ctxOk);b.classList.toggle("tap",eng.on&&!ctxOk);
-  $("#micState").textContent=!eng.on?(eng.state==="loading"?`Getting the listener ready… ${eng.pct}%`:"Mic off. Tap to start listening")
+  $("#micState").textContent=!eng.on?(eng.pct>0&&eng.pct<100?`Downloading the listener… ${eng.pct}% (first time only)`:"Mic off. Tap to start listening")
     :eng.state==="loading"?`Getting the listener ready… ${eng.pct}% (first time only)`
     :!ctxOk?"Tap the mic to keep listening":"Listening. Just say your darts";
 }
 function dictationFallback(){P.engine="dictation";$("#engSel").value="dictation";save();want=true;tapNeeded=false;failCount=0;inGesture=true;freshSession();inGesture=false;micUI()}
 // iPhone pauses audio for calls, Siri or the lock screen: pick up again on return or on any tap
 const wakeAudio=()=>{if(useEngine()&&eng.on&&eng.ctx&&eng.ctx.state!=="running"){eng.ctx.resume().then(engUI).catch(()=>{})}};
+// a stray script error must never leave the page dead: show it, keep going
+addEventListener("error",e=>{try{result("Something went wrong ("+(e.message||"error")+"). Your scores are safe; carry on, or reload if buttons stop working.","err")}catch(_){}});
+addEventListener("unhandledrejection",()=>{});
 document.addEventListener("pointerdown",wakeAudio,true);
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){wakeAudio();keepAwake()}});
 setInterval(()=>{if(useEngine())engUI()},1500);
@@ -914,9 +943,9 @@ $("#micBtn").onclick=()=>{
 };
 $("#engSel").value=P.engine||"builtin";
 $("#engSel").onchange=e=>{P.engine=e.target.value;save();
-  if(P.engine==="dictation"){if(eng.on)engineStop();micUI()}else{want=false;sessionId++;try{rec&&rec.abort()}catch(_){}live=false;engineLoad().catch(()=>{});engUI()}};
+  if(P.engine==="dictation"){if(eng.on)engineStop();micUI()}else{want=false;sessionId++;try{rec&&rec.abort()}catch(_){}live=false;cacheModel().catch(()=>{});engUI()}};
 // fetch the listener in the background straight away, so it's ready by the first tap
-setTimeout(()=>{if(useEngine())engineLoad().catch(()=>{})},400);
+setTimeout(()=>{if(useEngine())cacheModel().then(()=>engUI()).catch(()=>{})},800);
 
 /* ---------- dart pad ---------- */
 let mult=1;
@@ -1057,13 +1086,13 @@ function fixTurn(i,t){
 /* ---------- practice: dart sets, legs, comparison ---------- */
 const curSet=()=>PX.sets.find(x=>x.id===PX.setId)||null;
 const setLabel=x=>x.name+(x.weight?` (${x.weight}g)`:"");
-function savePX(){if(MODE==="practice"){PX.G=G;PX.U=undoStack.slice(-40)}try{localStorage.setItem("ochePractice",JSON.stringify(PX))}catch(e){}}
+function savePX(){if(MODE==="practice"){PX.G=G;PX.U=undoStack.slice(-12)}try{localStorage.setItem("ochePractice",JSON.stringify(PX))}catch(e){try{PX.U=[];localStorage.setItem("ochePractice",JSON.stringify(PX))}catch(_){}}}
 function pracNewG(){const x=curSet();return{v:2,start:PX.game,out:"double",bestOf:99,players:[newPlayer(x?x.name:"Practice",PX.game)],cur:0,starter:0,log:[],turn:[],legs:[],prac:{dd:0}}}
 function switchMode(m){
   if(m===MODE){render();return}
   if(winOpen){$("#winBox").hidden=true;winOpen=false}
-  if(m==="practice"){save();matchHold={G,U:undoStack};MODE="practice";G=PX.G&&PX.G.prac?PX.G:pracNewG();undoStack=(PX.U||[]).filter(u=>u&&u.g)}
-  else{savePX();MODE="match";if(matchHold){G=matchHold.G;undoStack=matchHold.U}}
+  if(m==="practice"){saveNow();matchHold={G,U:undoStack};MODE="practice";G=PX.G&&PX.G.prac?PX.G:pracNewG();undoStack=(PX.U||[]).filter(u=>u&&u.g)}
+  else{clearTimeout(saveT);saveT=null;savePX();MODE="match";if(matchHold){G=matchHold.G;undoStack=matchHold.U}}
   OUTMODE=G.out;document.body.dataset.mode=MODE;
   $("#tabMatch").setAttribute("aria-selected",MODE==="match");$("#tabPrac").setAttribute("aria-selected",MODE==="practice");
   try{history.replaceState(null,"",MODE==="practice"?"#practice":location.pathname+location.search)}catch(e){}

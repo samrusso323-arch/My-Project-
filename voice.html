@@ -496,6 +496,7 @@ summary{cursor:pointer;font:600 15px var(--body)}
 <details id="appBox">
   <summary>App and backup</summary>
   <p class="bkst" id="appState"></p>
+  <p class="tip" id="appVer" style="margin:2px 0 0"></p>
   <p class="tip" id="appHow"></p>
   <div class="btnrow" style="margin-top:12px"><button type="button" id="bkSave">Save a backup</button><button type="button" id="bkLoad">Restore a backup</button></div>
   <input type="file" id="bkFile" accept=".json,application/json" hidden>
@@ -1651,6 +1652,10 @@ function renderApp(){
   $("#bkMsg").textContent=(last?`Last backup: ${new Date(last).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}. `:"No backup yet. ")+"A backup holds your match, practice sets and legs, player stats and settings, in one small file.";
 }
 $("#appBox").addEventListener("toggle",renderApp);
+const APP_VER="14 Dec 2026 · 2 themes";
+$("#appVer").textContent=`Version: ${APP_VER}`;
+// when a newer version has been fetched in the background, offer it straight away
+if("serviceWorker" in navigator)navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!window.__reloaded&&!gameStarted()){window.__reloaded=1;location.reload()}});
 $("#bkSave").onclick=async()=>{
   saveNow();if(MODE==="practice")savePX();
   const data={};["ocheCaller","ochePractice",HKEY].forEach(k=>{const v=localStorage.getItem(k);if(v!==null)data[k]=v});

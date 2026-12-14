@@ -2,7 +2,7 @@
    The page itself: network first (so updates arrive), the saved copy when there's no signal.
    Fonts, icons and the listener script: saved copy first.
    The speech model (.tar.gz) is left alone: the app keeps it in its own cache. */
-const V = "oche-app-v1";
+const V = "oche-app-v2";
 const CORE = ["voice.html", "manifest.json", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "vendor/vosk.js"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(V).then(c => Promise.all(CORE.map(u => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));
@@ -21,7 +21,7 @@ self.addEventListener("fetch", e => {
     e.respondWith((async () => {
       const c = await caches.open(V);
       try {
-        const r = await Promise.race([fetch(req), timeout(5000)]);
+        const r = await Promise.race([fetch(req.url, { cache: "no-store" }), timeout(6000)]);
         if (r && r.ok) c.put("voice.html", r.clone());
         return r;
       } catch (err) {

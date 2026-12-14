@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#ffd21f">
+<meta name="theme-color" content="#070c18">
 <meta name="apple-mobile-web-app-title" content="Oche">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -15,12 +15,11 @@
 /* VOICE: loud, simple pub scoreboard you can read from the oche.
    IDEA: the scoreboard beside the board, with a caller who listens to each dart.
    PICTURE: the remaining scores, huge, then the three dart slots for this turn.
-   COLOUR+TYPE: themes (Scoreboard default: bright yellow page, navy cards, white numbers, yellow highlights), one strong blue accent; trebles red, doubles green; Big Shoulders Display + IBM Plex Sans.
+   COLOUR+TYPE: themes (Stage night default: near-black page, navy cards, white numbers, yellow highlights; Classic board option), one strong blue accent; trebles red, doubles green; Big Shoulders Display + IBM Plex Sans.
    LAYOUT: game buttons → scores → dart slots → mic → dart pad, one column for one thumb. */
-:root{--bg:#ffd21f;--onbg:#0b1d3a;--panel:#0f2547;--panel2:#183564;--line:#2c4c84;--fg:#ffffff;--muted:#b3c4e4;--red:#ff5d50;--green:#2fd07a;--gold:#ffd21f;--onacc:#0b1d3a;--onfg:#0b1d3a;--warn:#ff9f1c;--bad:#ff7a6e;
-  --ring:#ffffff;--glow:rgba(11,29,58,.55);--shadow:rgba(11,29,58,.35);--veil:rgba(11,29,58,.62);
-  --surround:#0b1d3a;--bed1:#183564;--bed2:#1f3f74;--bedline:#2c4c84;--nums:#ffffff;--heat:255,210,31;--meta:#ffd21f;color-scheme:dark;
-  --display:"Big Shoulders Display","Arial Narrow",Impact,sans-serif;--body:"IBM Plex Sans",system-ui,-apple-system,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;color-scheme:light}
+:root{--ring:var(--gold);--bg:#070c18;--onbg:#ffffff;--panel:#111a2f;--panel2:#1a2642;--line:#2a3a60;--fg:#ffffff;--muted:#9aa9c8;--red:#ff5d50;--green:#2fd07a;--gold:#ffd21f;--onacc:#070c18;--onfg:#070c18;--warn:#ff9f1c;--bad:#ff7a6e;
+  --glow:rgba(255,210,31,.45);--shadow:rgba(0,0,0,.5);--veil:rgba(0,0,0,.7);--surround:#050913;--bed1:#16213b;--bed2:#1d2a49;--bedline:#2a3a60;--nums:#ffffff;--heat:255,210,31;--meta:#070c18;color-scheme:dark;
+  --display:"Big Shoulders Display","Arial Narrow",Impact,sans-serif;--body:"IBM Plex Sans",system-ui,-apple-system,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{margin:0;background:var(--bg);color:var(--fg);transition:background-color .25s;font:16px/1.5 var(--body);-webkit-tap-highlight-color:transparent;overflow-x:clip}
@@ -30,15 +29,11 @@ button{font-family:var(--body);cursor:pointer;color:var(--fg)}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .lbl{font:600 12px var(--body);letter-spacing:.04em;color:var(--muted)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-/* Themes. Scoreboard (above) is the default: navy cards on bright yellow, read from the oche. */
-:root[data-skin="stage"]{--ring:var(--gold);--bg:#070c18;--onbg:#ffffff;--panel:#111a2f;--panel2:#1a2642;--line:#2a3a60;--fg:#ffffff;--muted:#9aa9c8;--red:#ff5d50;--green:#2fd07a;--gold:#ffd21f;--onacc:#070c18;--onfg:#070c18;--warn:#ff9f1c;--bad:#ff7a6e;
-  --glow:rgba(255,210,31,.45);--shadow:rgba(0,0,0,.5);--veil:rgba(0,0,0,.7);--surround:#050913;--bed1:#16213b;--bed2:#1d2a49;--bedline:#2a3a60;--nums:#ffffff;--heat:255,210,31;--meta:#070c18;color-scheme:dark}
+/* Themes: Stage night (above) is the default; Classic board below. */
 :root[data-skin="board"]{--ring:var(--gold);--ok:#0e6b3c;--bg:#0d4a2b;--onbg:#f4ecd6;--panel:#f6efdc;--panel2:#eadfc2;--line:#cdbb8e;--fg:#1a1a17;--muted:#5f5a48;--red:#c3302a;--green:#13804a;--gold:#c3302a;--onacc:#ffffff;--onfg:#f6efdc;--warn:#b7791f;--bad:#b3261e;
   --glow:rgba(195,48,42,.4);--shadow:rgba(0,0,0,.35);--veil:rgba(5,30,17,.65);--surround:#141412;--bed1:#eadfc2;--bed2:#f6efdc;--bedline:#b9a676;--nums:#f4ecd6;--heat:195,48,42;--meta:#0d4a2b;color-scheme:light}
-:root[data-skin="soft"]{--ring:var(--gold);--bg:#fbefb3;--onbg:#0f2244;--panel:#ffffff;--panel2:#e8effa;--line:#cad8ee;--fg:#0f2244;--muted:#5b6c8a;--red:#cf3a2e;--green:#17894a;--gold:#1f5fd6;--onacc:#ffffff;--onfg:#ffffff;--warn:#c98a00;--bad:#c22f24;
-  --glow:rgba(31,95,214,.35);--shadow:rgba(15,34,68,.22);--veil:rgba(15,34,68,.55);--surround:#0f2244;--bed1:#e3ebf8;--bed2:#f3f7fd;--bedline:#9fb3d6;--nums:#ffffff;--heat:31,95,214;--meta:#1f5fd6;color-scheme:light}
 </style>
-<script>try{var k=JSON.parse(localStorage.getItem("ocheCaller")||"null");var sk=k&&k.P&&k.P.skin;if(sk&&sk!=="scoreboard")document.documentElement.dataset.skin=sk}catch(e){}</script>
+<script>try{var k=JSON.parse(localStorage.getItem("ocheCaller")||"null");var sk=k&&k.P&&k.P.skin;if(sk==="board")document.documentElement.dataset.skin=sk}catch(e){}</script>
 </head>
 <body>
 <div class="wrap">
@@ -482,7 +477,7 @@ summary{cursor:pointer;font:600 15px var(--body)}
     <label class="lbl" for="bigSel">Longer game</label>
     <select id="bigSel"><option value="">Choose…</option><option value="1001">1001</option></select>
     <label class="lbl" for="skinSel">Colour theme</label>
-    <select id="skinSel"><option value="scoreboard">Scoreboard (yellow and navy)</option><option value="stage">Stage night (dark)</option><option value="board">Classic board (green and cream)</option><option value="soft">Soft (pale yellow and white)</option></select>
+    <select id="skinSel"><option value="stage">Stage night (dark)</option><option value="board">Classic board (green and cream)</option></select>
     <label class="lbl" for="callOn">Caller voice (can confuse the mic)</label>
     <input type="checkbox" id="callOn" checked>
     <label class="lbl" for="engSel">Listener</label>
@@ -1094,13 +1089,13 @@ $("#nSel").onchange=e=>setPlayers(+e.target.value);
 document.querySelectorAll(".pcount button").forEach(b=>b.onclick=()=>setPlayers(+b.dataset.n));
 $("#newBtn").onclick=()=>askNew("Start a new game? This game's scores will be cleared.",()=>{});
 $("#callOn").checked=P.call;$("#langSel").value=P.lang;
-const SKINS=[["scoreboard","Scoreboard"],["stage","Stage night"],["board","Classic board"],["soft","Soft"]];
-function applySkin(k,announce){P.skin=k;if(k==="scoreboard")delete document.documentElement.dataset.skin;else document.documentElement.dataset.skin=k;
+const SKINS=[["stage","Stage night"],["board","Classic board"]];
+function applySkin(k,announce){if(k!=="board")k="stage";P.skin=k;if(k==="stage")delete document.documentElement.dataset.skin;else document.documentElement.dataset.skin=k;
   $("#skinSel").value=k;try{document.querySelector('meta[name="theme-color"]').content=getComputedStyle(document.documentElement).getPropertyValue("--meta").trim()}catch(e){}
   save();if(announce){try{renderHeat()}catch(e){}}if(announce)result(`Theme: ${SKINS.find(x=>x[0]===k)[1]}.`,"ok")}
-applySkin(P.skin||"scoreboard",false);
+applySkin(P.skin,false);
 $("#skinSel").onchange=e=>applySkin(e.target.value,true);
-$("#skinBtn").onclick=()=>{const i=SKINS.findIndex(x=>x[0]===(P.skin||"scoreboard"));applySkin(SKINS[(i+1)%SKINS.length][0],true)};
+$("#skinBtn").onclick=()=>{const i=SKINS.findIndex(x=>x[0]===P.skin);applySkin(SKINS[(i+1)%SKINS.length][0],true)};
 $("#callOn").onchange=e=>{P.call=e.target.checked;save();if(!P.call)try{speechSynthesis.cancel()}catch(_){}};
 $("#langSel").onchange=e=>{P.lang=e.target.value;save()};
 $("#gapSel").value=String(P.gap||1200);$("#gapSel").onchange=e=>{P.gap=+e.target.value;save()};

@@ -486,7 +486,7 @@ summary{cursor:pointer;font:600 15px var(--body)}
     <select id="gapSel"><option value="800">Short (0.8 s)</option><option value="1200">Normal (1.2 s)</option><option value="1800">Long (1.8 s)</option></select>
     <label class="lbl" for="langSel">Accent to listen for</label>
     <select id="langSel"><option value="en-AU">Australian English</option><option value="en-GB">British English</option><option value="en-US">American English</option><option value="en-NZ">New Zealand English</option><option value="en-IE">Irish English</option></select>
-    <label class="lbl" for="callsOn">Call 180s and game shots</label>
+    <label class="lbl" for="callsOn">Call scores of 100+ and game shots</label>
     <input type="checkbox" id="callsOn" checked>
     <label class="lbl" for="awakeOn">Keep the screen on during games</label>
     <input type="checkbox" id="awakeOn" checked>
@@ -738,7 +738,7 @@ function words(n){const u=["zero","one","two","three","four","five","six","seven
   if(n<100)return two(n);const h=Math.floor(n/100),r=n%100;return(h===1?"one hundred":two(h)+" hundred")+(r?" and "+two(r):"")}
 function say(text,big){
   if(!(P.call||(big&&P.calls!==false))||!("speechSynthesis" in window))return;
-  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.rate=1;
+  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.rate=big?.9:1;u.pitch=big?.95:1;
     const vs=speechSynthesis.getVoices(),v=vs.find(v=>/en[-_]GB/i.test(v.lang))||vs.find(v=>/^en/i.test(v.lang));if(v)u.voice=v;
     speaking=true;clearTimeout(quiet);
     const done=()=>{if(!speaking)return;speaking=false;setTimeout(()=>{consumed=norm(lastFull)},350)};
@@ -783,7 +783,7 @@ function endTurn(bust,why){
   let line=bust||total===0?"No score.":total===180?"One hundred and eighty!":words(total)+".";
   if(req.rem<=170&&outRoutes(req.rem,3,1).length)line+=G.players.length>1?` ${req.name}, you require ${words(req.rem)}.`:` You require ${words(req.rem)}.`;
   if(!bust&&total>=140)flash(String(total),total===180?`${p.name}: maximum!`:`${p.name}: ton-forty plus`);
-  if(P.call)say(line);else if(!bust&&total===180)say("One hundred and eighty!",true);
+  if(P.call)say(line,!bust&&total>=100);else if(!bust&&total>=100)say(total===180?"One hundred and eighty!":words(total)+"!",true);
 }
 function winLeg(){
   const p=G.players[G.cur],total=turnSum(),n=G.turn.length,dartsTxt=G.turn.map(slotLab).join(", ");
@@ -1652,7 +1652,7 @@ function renderApp(){
   $("#bkMsg").textContent=(last?`Last backup: ${new Date(last).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}. `:"No backup yet. ")+"A backup holds your match, practice sets and legs, player stats and settings, in one small file.";
 }
 $("#appBox").addEventListener("toggle",renderApp);
-const APP_VER="14 Dec 2026 · 2 themes";
+const APP_VER="14 Dec 2026 · 100+ calls";
 $("#appVer").textContent=`Version: ${APP_VER}`;
 // when a newer version has been fetched in the background, offer it straight away
 if("serviceWorker" in navigator)navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!window.__reloaded&&!gameStarted()){window.__reloaded=1;location.reload()}});

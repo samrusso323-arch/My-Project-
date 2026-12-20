@@ -2049,7 +2049,7 @@ function renderApp(){
   $("#bkMsg").textContent=(last?`Last backup: ${new Date(last).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}. `:"No backup yet. ")+"A backup holds your match, practice sets and legs, player stats and settings, in one small file.";
 }
 $("#appBox").addEventListener("toggle",renderApp);
-const APP_VER="20 Dec 2026 · big-stage caller";
+const APP_VER="20 Dec 2026 · excited caller";
 $("#appVer").textContent=`Version: ${APP_VER}`;
 // when a newer version has been fetched in the background, offer it straight away
 // only when an update replaces an older version (not the very first install), and never mid-game

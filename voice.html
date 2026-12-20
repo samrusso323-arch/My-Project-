@@ -846,12 +846,11 @@ function say(text,big,force){
   try{
     const u=new SpeechSynthesisUtterance(text);u.rate=big?.9:1;u.pitch=big?.95:1;u.volume=1;
     // only pin a voice the player chose; otherwise let the phone use its own English voice
-    const vs=speechSynthesis.getVoices(),v=P.voice&&vs.find(v=>v.voiceURI===P.voice);if(v){u.voice=v;u.lang=v.lang}else u.lang=/^en-(AU|GB|NZ|IE|US)$/.test(P.lang)?P.lang:"en-AU";
+    const vs=speechSynthesis.getVoices(),v=usePhoneVoice()&&vs.find(v=>v.voiceURI===P.voice);if(v){u.voice=v;u.lang=v.lang}else u.lang=/^en-(AU|GB|NZ|IE|US)$/.test(P.lang)?P.lang:"en-AU";
     speaking=true;clearTimeout(quiet);
-    let ended=false;const done=()=>{if(ended)return;ended=true;speaking=false;setTimeout(()=>{consumed=norm(lastFull)},350);micBack()};
+    let ended=false;const done=()=>{if(ended)return;ended=true;speaking=false;setTimeout(()=>{consumed=norm(lastFull)},350)};
     u.onend=u.onerror=done;setTimeout(done,Math.min(7000,1600+text.length*75));
-    // iPhones mute a page's speech while it holds the microphone: let go of the mic while the caller talks
-    const held=micLetGo();
+    const held=false;
     const go=()=>{try{speechSynthesis.resume();speechSynthesis.speak(u)}catch(e){done()}};
     // Safari drops speech started straight after cancel(), so leave a short gap
     if(speechSynthesis.speaking||speechSynthesis.pending){speechSynthesis.cancel();setTimeout(go,held?260:90)}else if(held)setTimeout(go,220);else go();
@@ -864,6 +863,42 @@ function micBack(){clearTimeout(micBackT);micBackT=setTimeout(async()=>{if(!eng.
   try{eng.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
     if(!eng.on){micLetGo();return}eng.src=eng.ctx.createMediaStreamSource(eng.stream);if(eng.node)eng.src.connect(eng.node);try{eng.ctx.resume()}catch(_){}}
   catch(e){engineStop();result("The mic stopped after the caller spoke. Tap the mic to carry on.","err")}},250)}
+
+/* ---------- recorded caller ----------
+   250 short recordings (every score, game shots, the characters) in one 1.9 MB file, played through the
+   page's own audio. iPhones keep that playing while the microphone is on, unlike the phone's built-in speech. */
+const CL={idx:null,bin:null,p:null,cache:new Map(),ac:null};
+function clLoad(){if(CL.p)return CL.p;
+  CL.p=Promise.all([fetch("vendor/caller.json").then(r=>{if(!r.ok)throw 0;return r.json()}),fetch("vendor/caller.bin").then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()})])
+    .then(([i,b])=>{CL.idx=i;CL.bin=b;return true}).catch(()=>{CL.p=null;return false});return CL.p}
+function clCtx(){if(typeof eng!=="undefined"&&eng.ctx&&eng.ctx.state!=="closed")return eng.ctx;if(!CL.ac){const AC=window.AudioContext||window.webkitAudioContext;CL.ac=new AC()}return CL.ac}
+function clBuf(ctx,key){const hit=CL.cache.get(key);if(hit)return Promise.resolve(hit);const e=CL.idx[key];if(!e)return Promise.resolve(null);
+  const ab=CL.bin.slice(e[0],e[0]+e[1]);
+  return new Promise((ok,no)=>{const pr=ctx.decodeAudioData(ab,ok,no);if(pr&&pr.then)pr.then(ok,no)}).then(b=>{CL.cache.set(key,b);if(CL.cache.size>60)CL.cache.delete(CL.cache.keys().next().value);return b})}
+const usePhoneVoice=()=>!!(P.voice&&P.voice!=="rec");
+let clT=0,clEndT=null,clOut=null;
+const scoreKey=(v,bust)=>bust?"bust":v===0?"noscore":v>0&&v<=180?"n"+v:null;
+// any number up to 1001: 0–180 are single recordings, bigger ones are "four hundred" + "and sixty"
+const numKeys=n=>n>=1&&n<=180?["n"+n]:n>180&&n<=1001?(n%100?[`c${n-n%100}`,`a${n%100}`]:[`c${n}`]).map(k=>k==="c100"?null:k):[];
+// calls are queued so they always play in the order they happened
+let clQ=Promise.resolve();
+function callOut(keys,fallback){clQ=clQ.then(()=>callNow(keys,fallback)).catch(()=>{});return clQ}
+async function callNow(keys,fallback){
+  keys=(keys||[]).filter(Boolean);if(window.__calls)window.__calls.push(keys.join(" ")||"(phone) "+fallback);
+  if(usePhoneVoice()||!keys.length){if(fallback)say(fallback,true,true);return}
+  if(!(await clLoad())||!keys.every(k=>CL.idx[k])){if(fallback)say(fallback,true,true);return}
+  try{
+    const ctx=clCtx();if(ctx.state!=="running")await ctx.resume().catch(()=>{});
+    const bufs=[];for(const k of keys)bufs.push(await clBuf(ctx,k));
+    if(!clOut||clOut.context!==ctx){const g=ctx.createGain(),c=ctx.createDynamicsCompressor();g.gain.value=1.8;c.threshold.value=-10;c.ratio.value=8;g.connect(c);c.connect(ctx.destination);clOut=g}
+    let t=Math.max(ctx.currentTime+.05,clT);           // queue after anything still playing
+    bufs.forEach((b,i)=>{const s=ctx.createBufferSource();s.buffer=b;s.connect(clOut);s.start(t);t+=b.duration+(/^a\d/.test(keys[i+1]||"")?.02:.1)});
+    clT=t;speaking=true;clearTimeout(quiet);clearTimeout(clEndT);   // the listener ignores the caller's own voice
+    clEndT=setTimeout(()=>{speaking=false;setTimeout(()=>{consumed=norm(lastFull)},350)},(t-ctx.currentTime)*1000+250);
+  }catch(e){if(fallback)say(fallback,true,true)}
+}
+// the first tap anywhere wakes the page's audio (iPhones need a tap) and fetches the recordings
+addEventListener("pointerdown",()=>{try{const c=clCtx();c.resume();const s=c.createBufferSource();s.buffer=c.createBuffer(1,1,22050);s.connect(c.destination);s.start()}catch(e){}clLoad()},{once:true,passive:true});
 
 /* ---------- scoring, one dart at a time ---------- */
 const turnSum=()=>G.turn.reduce((a,d)=>a+(d.z?0:val(d)),0);
@@ -909,9 +944,9 @@ function endTurn(bust,why){
   if(p.bot&&!G.prac){botCall(p,bust?"bust":total);return}
   if(!bust&&total>=140)flash(String(total),total===180?`${p.name}: maximum!`:`${p.name}: ton-forty plus`);
   const who=G.players.length>1?`${p.name}, `:"";
-  if(P.call)say(who+line,callMode()==="all"||(!bust&&total>=100));
-  else if(callMode()==="all")say(who+(bust?"bust.":total===0?"no score.":total===180?"one hundred and eighty!":words(total)+(total>=100?"!":".")),true);
-  else if(!bust&&total>=100)say(total===180?"One hundred and eighty!":words(total)+"!",true);
+  if(callMode()==="all"||(callMode()==="ton"&&!bust&&total>=100)){
+    const keys=[scoreKey(total,bust)],needLine=P.call&&req.rem<=170&&req.rem>1&&outRoutes(req.rem,3,1).length;if(needLine)keys.push("req","n"+req.rem);
+    callOut(keys,who+(P.call?line:(bust?"bust.":total===0?"no score.":words(total)+(total>=100?"!":"."))))}
 }
 function winLeg(){
   const p=G.players[G.cur],total=turnSum(),n=G.turn.length,dartsTxt=G.turn.map(slotLab).join(", ");
@@ -964,7 +999,7 @@ function showWin(p,total,dartsTxt,aw){
   $("#winScore").textContent=matchLine()||`${G.start} · ${G.out==="double"?"double out":"straight out"}`;
   $("#winNext").textContent=match?"New game":aw.setWon?"Next set":"Next leg";$("#winShare").hidden=!match;
   $("#winBox").hidden=false;$("#winNext").focus();confetti();
-  say(`Game shot, and the ${match&&G.bestOf>1?"match":aw.setWon?"set":"leg"}, ${p.name}!`+(p.bot?" "+(botProfile(p).lines.out||""):""),true,!!p.bot);
+  if(callMode()!=="off")callOut([`gs_${match&&G.bestOf>1?"match":aw.setWon?"set":"leg"}`,p.bot&&BOTS[p.bot]?`q_${p.bot}_out`:null],`Game shot, and the ${match&&G.bestOf>1?"match":aw.setWon?"set":"leg"}, ${p.name}!`+(p.bot?" "+(botProfile(p).lines.out||""):""));
   result(`${p.name} checked out ${total}!`,"ok");
 }
 $("#winNext").onclick=()=>{
@@ -1761,10 +1796,12 @@ function altEndTurn(won){
   let n=G.cur;do{n=(n+1)%ps.length}while(isDone(ps[n]));G.cur=n;
   save();render();
   const nx=ps[G.cur];result(`${p.name}: ${score}. ${E.status(nx)}.`,"ok");
-  if(!p.bot&&callMode()==="all"&&!P.call){const sp=kind()==="cricket"?`${tmk?words(tmk)+" mark"+(tmk===1?"":"s"):"no marks"}`:String(score).replace(/^D(\d+)/,"double $1").replace(/^T(\d+)/,"treble $1").replace(/\+/g,"plus ").replace(/−/g,"minus ");say(`${G.players.length>1?p.name+", ":""}${sp}.`,true)}
-  if(p.bot&&kind()==="cricket"){const m=tmk;flash(`${m} mark${m===1?"":"s"}`,`${p.name} · ${p.pts} pts`);say(`${p.name}, ${m?words(m)+" mark"+(m===1?"":"s"):"no marks"}.`,true)}
-  else if(p.bot){const t=String(score).replace(/^D(\d+)/,"double $1").replace(/^T(\d+)/,"treble $1").replace(/\+/g,"plus ").replace(/−/g,"minus ");flash(String(score).split(": ").pop(),p.name);say(`${p.name}, ${t}.`,true)}
-  else if(P.call)say(`${E.status(nx)}.`);
+  {const sp=kind()==="cricket"?`${tmk?words(tmk)+" mark"+(tmk===1?"":"s"):"no marks"}`:String(score).replace(/^D(\d+)/,"double $1").replace(/^T(\d+)/,"treble $1").replace(/\+/g,"plus ").replace(/−/g,"minus ");
+    const num=(String(score).match(/(?:^|: )\+?(\d+)(?: pts)?$/)||[])[1],key=kind()==="cricket"?"m"+Math.min(9,tmk):num&&+num<=180?"n"+num:String(score)==="SHANGHAI!"?"shanghai":null;
+    const id=p.bot&&BOTS[p.bot]?p.bot:null;
+    if(p.bot)flash(kind()==="cricket"?`${tmk} mark${tmk===1?"":"s"}`:String(score).split(": ").pop(),kind()==="cricket"?`${p.name} · ${p.pts} pts`:p.name);
+    if(callMode()==="all"&&(p.bot||!P.call))callOut(key?[id?"b_"+id:null,key]:[],`${G.players.length>1||p.bot?p.name+", ":""}${sp}.`);
+    if(!p.bot&&P.call&&callMode()!=="off")say(`${E.status(nx)}.`)}
 }
 function finishAlt(w){
   const k=kind(),E=K[k],p=G.players[w],aw=awardLeg(p);
@@ -1777,7 +1814,7 @@ function finishAlt(w){
   $("#winScore").textContent=matchLine()||(G.players.length>1?G.players.map(q=>`${q.name} ${E.big(q)}`).join(" · "):"");
   $("#winNext").textContent=match?"New game":aw.setWon?"Next set":"Next leg";$("#winShare").hidden=!match;
   $("#winBox").hidden=false;$("#winNext").focus();confetti();
-  say(`Game shot, and the ${match&&G.bestOf>1?"match":aw.setWon?"set":"game"}, ${p.name}!`+(p.bot?" "+(botProfile(p).lines.out||""):""),true,!!p.bot);
+  if(callMode()!=="off")callOut([match&&G.bestOf>1?"gs_match":aw.setWon?"gs_set":"gs_game",p.bot&&BOTS[p.bot]?`q_${p.bot}_out`:null],`Game shot, and the ${match&&G.bestOf>1?"match":aw.setWon?"set":"game"}, ${p.name}!`+(p.bot?" "+(botProfile(p).lines.out||""):""));
   result(`${p.name} wins ${E.name}!`,"ok");
 }
 function altCard(p,i){const E=K[kind()],m=E.meta(p);void i;
@@ -2012,7 +2049,7 @@ function renderApp(){
   $("#bkMsg").textContent=(last?`Last backup: ${new Date(last).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}. `:"No backup yet. ")+"A backup holds your match, practice sets and legs, player stats and settings, in one small file.";
 }
 $("#appBox").addEventListener("toggle",renderApp);
-const APP_VER="20 Dec 2026 · caller sound fix";
+const APP_VER="20 Dec 2026 · recorded caller, mic always on";
 $("#appVer").textContent=`Version: ${APP_VER}`;
 // when a newer version has been fetched in the background, offer it straight away
 // only when an update replaces an older version (not the very first install), and never mid-game
@@ -2101,9 +2138,11 @@ const botLabel=p=>{const B=botProfile(p);return BOTS[p.bot]?B.style:`Computer ·
 function botCall(p,v,extraTxt){
   const L=botProfile(p).lines||{},bust=v==="bust";
   const line=extraTxt||(bust?"Bust.":v===180?"One hundred and eighty!":v===0?"No score.":words(v)+".");
-  const quip=bust?L.bust:v===180?L[180]:v>=100&&Math.random()<.6?L.ton:typeof v==="number"&&v<30&&Math.random()<.5?L.low:"";
+  const qt=bust?"bust":v===180?"180":v>=100&&Math.random()<.6?"ton":typeof v==="number"&&v<30&&Math.random()<.5?"low":"",quip=qt?L[qt]:"";
   flash(bust?"BUST":String(v),`${p.name}${quip?": "+quip:""}`);
-  say(`${p.name}, ${line}${quip?" "+quip:""}`,true);
+  if(callMode()==="off")return;
+  const id=BOTS[p.bot]?p.bot:null;
+  callOut(id?["b_"+id,extraTxt?null:scoreKey(bust?0:v,bust),qt?`q_${id}_${qt}`:null]:[],`${p.name}, ${line}${quip?" "+quip:""}`);
 }
 const meter=n=>`<span class="mtr" aria-label="${n} out of 5">${[1,2,3,4,5].map(k=>`<i class="${k<=n?"on":""}"></i>`).join("")}</span>`;
 function renderBotPicker(){
@@ -2119,7 +2158,7 @@ function playBot(id){const B=BOTS[id];if(!B)return;
   $("#botPicker").hidden=true;$("#botBtn").textContent="Play the computer";
   window.scrollTo({top:0,behavior:"smooth"});
   result(`${myName} v ${B.name} (${B.style.toLowerCase()}). ${myName} throws first. Game on!`,"ok");
-  say(`${B.name}. ${B.lines.ton||""} Game on!`,true,true);
+  callOut(["b_"+id,`q_${id}_ton`,"gameon"],`${B.name}. ${B.lines.ton||""} Game on!`);
 }
 $("#botBtn").onclick=()=>{const b=$("#botPicker"),open=b.hidden;b.hidden=!open;$("#botBtn").textContent=open?"Close the computer list":"Play the computer";if(open){renderBotPicker();b.scrollIntoView({behavior:"smooth",block:"start"})}};
 $("#botCards").addEventListener("click",e=>{const b=e.target.closest("button[data-bot]");if(b)playBot(b.dataset.bot)});
@@ -2202,17 +2241,17 @@ $("#tourBox").addEventListener("toggle",renderTour);
 /* ---------- caller voice choice ---------- */
 function voiceList(){try{return speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang))}catch(e){return[]}}
 function fillVoices(){const s=$("#voiceSel");if(!s)return;const vs=voiceList();
-  s.innerHTML=`<option value="">Automatic (British English)</option>`+vs.map(v=>`<option value="${esc(v.voiceURI)}">${esc(v.name)} · ${esc(v.lang)}</option>`).join("");
-  s.value=vs.some(v=>v.voiceURI===P.voice)?P.voice:""}
+  s.innerHTML=`<option value="rec">Recorded caller (works with the mic on)</option>`+vs.map(v=>`<option value="${esc(v.voiceURI)}">Phone voice: ${esc(v.name)} · ${esc(v.lang)}</option>`).join("");
+  s.value=vs.some(v=>v.voiceURI===P.voice)?P.voice:"rec"}
 try{speechSynthesis.addEventListener("voiceschanged",fillVoices)}catch(e){}
 fillVoices();setTimeout(fillVoices,800);
 $("#voiceSel").onchange=e=>{P.voice=e.target.value;save()};
 $("#voiceTest").onclick=()=>{
   // a beep through the page's audio first, then the caller: tells apart "no sound at all" from "no speech"
   try{const AC=window.AudioContext||window.webkitAudioContext,c=(eng&&eng.ctx)||new AC();c.resume();const o=c.createOscillator(),g=c.createGain();o.frequency.value=880;g.gain.setValueAtTime(.0001,c.currentTime);g.gain.exponentialRampToValueAtTime(.4,c.currentTime+.02);g.gain.exponentialRampToValueAtTime(.0001,c.currentTime+.35);o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+.4)}catch(e){}
-  setTimeout(()=>say("One hundred and eighty! Game shot, and the match!",true,true),500);
+  setTimeout(()=>callOut(["n180","gs_match"],"One hundred and eighty! Game shot, and the match!"),500);
   const vs=(()=>{try{return speechSynthesis.getVoices().length}catch(e){return 0}})();
-  $("#soundMsg").textContent=`You should hear a beep, then the caller. Voices on this phone: ${vs||"none listed yet"}. Microphone ${eng&&eng.stream?"in use (paused while the caller talks)":"free"}. If you hear the beep but not the caller, tell me which.`};
+  $("#soundMsg").textContent=`You should hear a beep, then the caller. Voices on this phone: ${vs||"none listed yet"}. Microphone ${eng&&eng.stream?"on":"off"}. Caller: ${usePhoneVoice()?"phone voice":"recorded"}.`};
 
 /* ---------- ask the caller: "what do I need?", "what's the score?" ---------- */
 const spokenDart=d=>d.n===0?"miss":d.n===25?(d.m===2?"bull":"outer bull"):(d.m===3?"treble ":d.m===2?"double ":"")+words(d.n);
@@ -2231,7 +2270,8 @@ function answer(q){
     else text=(altLead()||K[k].status(p))+".";
     const ml=G.sets?`Sets: ${G.players.map(q2=>`${q2.name} ${q2.sets||0}`).join(", ")}. Legs: ${G.players.map(q2=>`${q2.name} ${q2.legs}`).join(", ")}.`:G.bestOf>1?`Legs: ${G.players.map(q2=>`${q2.name} ${q2.legs}`).join(", ")}.`:"";
     text+=" "+ml}
-  result(text.trim(),"ok");say(text.trim(),true,true);
+  result(text.trim(),"ok");
+  {const live=k==="x01"?p.rem-turnSum():0;if(q==="need"&&k==="x01"&&!(G.din&&!p.inn)&&live>1&&numKeys(live).every(Boolean))callOut(["req",...numKeys(live)],text.trim());else say(text.trim(),true,true)}
 }
 
 /* ---------- big scoreboard (for an iPad by the board, or mirrored to a TV) ---------- */

@@ -575,7 +575,9 @@ summary{cursor:pointer;font:600 15px var(--body)}
     <select id="skinSel"><option value="stage">Stage night (dark)</option><option value="board">Classic board (green and cream)</option></select>
     <label class="lbl" for="voiceSel">Caller's voice</label>
     <select id="voiceSel"></select>
-    <label class="lbl" for="callOn">Caller voice (can confuse the mic)</label>
+    <label class="lbl" for="callMode">Call out scores</label>
+    <select id="callMode"><option value="all">Every score (like a real caller)</option><option value="ton">Only 100 and over</option><option value="off">Off</option></select>
+    <label class="lbl" for="callOn">Also say what's left to check out</label>
     <input type="checkbox" id="callOn" checked>
     <label class="lbl" for="engSel">Listener</label>
     <select id="engSel"><option value="builtin">Built-in darts listener (recommended)</option><option value="dictation">iPhone dictation (backup)</option></select>
@@ -583,8 +585,6 @@ summary{cursor:pointer;font:600 15px var(--body)}
     <select id="gapSel"><option value="800">Short (0.8 s)</option><option value="1200">Normal (1.2 s)</option><option value="1800">Long (1.8 s)</option></select>
     <label class="lbl" for="langSel">Accent to listen for</label>
     <select id="langSel"><option value="en-AU">Australian English</option><option value="en-GB">British English</option><option value="en-US">American English</option><option value="en-NZ">New Zealand English</option><option value="en-IE">Irish English</option></select>
-    <label class="lbl" for="callsOn">Call scores of 100+ and game shots</label>
-    <input type="checkbox" id="callsOn" checked>
     <label class="lbl" for="awakeOn">Keep the screen on during games</label>
     <input type="checkbox" id="awakeOn" checked>
   </div>
@@ -834,8 +834,14 @@ function result(t,kind){const r=$("#res");r.textContent=t;r.className="res "+(ki
 function words(n){const u=["zero","one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen","eighteen","nineteen"],t=["","","twenty","thirty","forty","fifty","sixty","seventy","eighty","ninety"];
   const two=x=>x<20?u[x]:t[Math.floor(x/10)]+(x%10?" "+u[x%10]:"");
   if(n<100)return two(n);const h=Math.floor(n/100),r=n%100;return(h===1?"one hundred":two(h)+" hundred")+(r?" and "+two(r):"")}
+// how much the caller says: every score (default), only 100+, or nothing
+function callMode(){return P.callMode||(P.calls===false?"off":"all")}
+// iPhones keep a web page silent until it has made a sound during a tap: the first tap anywhere does that, silently
+let speechReady=false;
+function unlockSpeech(){if(speechReady||!("speechSynthesis" in window))return;try{const u=new SpeechSynthesisUtterance(" ");u.volume=0;speechSynthesis.speak(u);speechReady=true}catch(e){}}
+addEventListener("pointerdown",unlockSpeech,{passive:true});addEventListener("keydown",unlockSpeech);
 function say(text,big,force){
-  if(!(force||P.call||(big&&P.calls!==false))||!("speechSynthesis" in window))return;
+  if(!(force||P.call||(big&&callMode()!=="off"))||!("speechSynthesis" in window))return;
   try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.rate=big?.9:1;u.pitch=big?.95:1;
     const vs=speechSynthesis.getVoices(),v=(P.voice&&vs.find(v=>v.voiceURI===P.voice))||vs.find(v=>/en[-_]GB/i.test(v.lang))||vs.find(v=>/^en/i.test(v.lang));if(v){u.voice=v;u.lang=v.lang}
     speaking=true;clearTimeout(quiet);
@@ -886,7 +892,10 @@ function endTurn(bust,why){
   if(req.rem<=170&&outRoutes(req.rem,3,1).length)line+=G.players.length>1?` ${req.name}, you require ${words(req.rem)}.`:` You require ${words(req.rem)}.`;
   if(p.bot&&!G.prac){botCall(p,bust?"bust":total);return}
   if(!bust&&total>=140)flash(String(total),total===180?`${p.name}: maximum!`:`${p.name}: ton-forty plus`);
-  if(P.call)say(line,!bust&&total>=100);else if(!bust&&total>=100)say(total===180?"One hundred and eighty!":words(total)+"!",true);
+  const who=G.players.length>1?`${p.name}, `:"";
+  if(P.call)say(who+line,callMode()==="all"||(!bust&&total>=100));
+  else if(callMode()==="all")say(who+(bust?"bust.":total===0?"no score.":total===180?"one hundred and eighty!":words(total)+(total>=100?"!":".")),true);
+  else if(!bust&&total>=100)say(total===180?"One hundred and eighty!":words(total)+"!",true);
 }
 function winLeg(){
   const p=G.players[G.cur],total=turnSum(),n=G.turn.length,dartsTxt=G.turn.map(slotLab).join(", ");
@@ -1735,8 +1744,9 @@ function altEndTurn(won){
   let n=G.cur;do{n=(n+1)%ps.length}while(isDone(ps[n]));G.cur=n;
   save();render();
   const nx=ps[G.cur];result(`${p.name}: ${score}. ${E.status(nx)}.`,"ok");
-  if(p.bot&&kind()==="cricket"){const m=tmk;flash(`${m} mark${m===1?"":"s"}`,`${p.name} · ${p.pts} pts`);say(`${p.name}, ${m?words(m)+" mark"+(m===1?"":"s"):"no marks"}.`,true,true)}
-  else if(p.bot){const t=String(score).replace(/^D(\d+)/,"double $1").replace(/^T(\d+)/,"treble $1").replace(/\+/g,"plus ").replace(/−/g,"minus ");flash(String(score).split(": ").pop(),p.name);say(`${p.name}, ${t}.`,true,true)}
+  if(!p.bot&&callMode()==="all"&&!P.call){const sp=kind()==="cricket"?`${tmk?words(tmk)+" mark"+(tmk===1?"":"s"):"no marks"}`:String(score).replace(/^D(\d+)/,"double $1").replace(/^T(\d+)/,"treble $1").replace(/\+/g,"plus ").replace(/−/g,"minus ");say(`${G.players.length>1?p.name+", ":""}${sp}.`,true)}
+  if(p.bot&&kind()==="cricket"){const m=tmk;flash(`${m} mark${m===1?"":"s"}`,`${p.name} · ${p.pts} pts`);say(`${p.name}, ${m?words(m)+" mark"+(m===1?"":"s"):"no marks"}.`,true)}
+  else if(p.bot){const t=String(score).replace(/^D(\d+)/,"double $1").replace(/^T(\d+)/,"treble $1").replace(/\+/g,"plus ").replace(/−/g,"minus ");flash(String(score).split(": ").pop(),p.name);say(`${p.name}, ${t}.`,true)}
   else if(P.call)say(`${E.status(nx)}.`);
 }
 function finishAlt(w){
@@ -1970,7 +1980,7 @@ document.addEventListener("visibilitychange",keepAwake);
 addEventListener("pointerdown",()=>{if(!wl)keepAwake()},{passive:true});
 $("#awakeOn").checked=P.awake!==false;$("#awakeOn").onchange=e=>{P.awake=e.target.checked;save();keepAwake();
   result(P.awake?("wakeLock" in navigator?"The screen stays on while the app is open.":"This phone can't keep the screen on from a web page. Update iOS, or set Auto-Lock to Never in Settings."):"The screen can turn off as normal.","ok")};
-$("#callsOn").checked=P.calls!==false;$("#callsOn").onchange=e=>{P.calls=e.target.checked;save()};
+$("#callMode").value=callMode();$("#callMode").onchange=e=>{P.callMode=e.target.value;save();if(P.callMode!=="off")say(P.callMode==="all"?"Sixty. One hundred and forty. Every score gets called.":"One hundred and eighty! Only the big ones get called.",true,true);else try{speechSynthesis.cancel()}catch(_){}};
 keepAwake();
 
 /* ---------- Home Screen app, offline, backup ---------- */
@@ -1985,7 +1995,7 @@ function renderApp(){
   $("#bkMsg").textContent=(last?`Last backup: ${new Date(last).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}. `:"No backup yet. ")+"A backup holds your match, practice sets and legs, player stats and settings, in one small file.";
 }
 $("#appBox").addEventListener("toggle",renderApp);
-const APP_VER="20 Dec 2026 · computer characters";
+const APP_VER="20 Dec 2026 · every score called";
 $("#appVer").textContent=`Version: ${APP_VER}`;
 // when a newer version has been fetched in the background, offer it straight away
 // only when an update replaces an older version (not the very first install), and never mid-game
@@ -2076,7 +2086,7 @@ function botCall(p,v,extraTxt){
   const line=extraTxt||(bust?"Bust.":v===180?"One hundred and eighty!":v===0?"No score.":words(v)+".");
   const quip=bust?L.bust:v===180?L[180]:v>=100&&Math.random()<.6?L.ton:typeof v==="number"&&v<30&&Math.random()<.5?L.low:"";
   flash(bust?"BUST":String(v),`${p.name}${quip?": "+quip:""}`);
-  say(`${p.name}, ${line}${quip?" "+quip:""}`,true,true);
+  say(`${p.name}, ${line}${quip?" "+quip:""}`,true);
 }
 const meter=n=>`<span class="mtr" aria-label="${n} out of 5">${[1,2,3,4,5].map(k=>`<i class="${k<=n?"on":""}"></i>`).join("")}</span>`;
 function renderBotPicker(){

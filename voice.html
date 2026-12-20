@@ -115,6 +115,21 @@ body.alt .gopts{grid-template-columns:1fr}
 .pcount button.on{background:var(--gold);color:var(--onacc)}
 </style>
 <div class="pcount only-match" role="group" aria-label="Number of players"><span>Players</span><button type="button" data-n="1">1</button><button type="button" data-n="2">2</button><button type="button" data-n="3">3</button><button type="button" data-n="4">4</button></div>
+<div class="btnrow only-match" style="margin:0"><button type="button" id="botBtn" class="botbtn">Play the computer</button></div>
+<style>
+.botbtn{width:100%;min-height:50px;border-radius:12px;border:1.5px solid var(--gold);background:var(--panel);color:var(--fg);font:800 18px var(--display);letter-spacing:.04em;text-transform:uppercase}
+#botPicker{display:flex;flex-direction:column;gap:10px}
+.bcard{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.bcard .bh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.bcard .bh b{font:800 24px/1 var(--display);letter-spacing:.02em;text-transform:uppercase}
+.bcard .bh span{font:700 12px var(--body);color:var(--gold);text-transform:uppercase;letter-spacing:.05em}
+.bcard p{margin:0;font:500 15px/1.4 var(--body);color:var(--fg)}
+.bcard .bst{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:6px 10px;align-items:center;font:600 13px var(--body);color:var(--muted)}
+.mtr{display:inline-flex;gap:4px}.mtr i{width:14px;height:8px;border-radius:3px;background:var(--panel2);border:1px solid var(--line)}.mtr i.on{background:var(--gold);border-color:var(--gold)}
+.bcard .bnum{font:600 13px var(--body);color:var(--muted)}
+.bcard button{min-height:46px;border-radius:10px;border:0;background:var(--gold);color:var(--onacc);font:700 16px var(--body)}
+</style>
+<section class="only-match" id="botPicker" hidden aria-label="Computer opponents"><p class="tip" style="margin:0">Pick who you'd like to play. Each one has their own strengths, and they call their scores out loud.</p><div id="botCards" style="display:flex;flex-direction:column;gap:10px"></div></section>
 <div class="gopts only-match">
   <select id="outSel" aria-label="Finish"><option value="double">Double out</option><option value="single">Straight out</option><option value="dido">Double in, double out</option></select>
   <select id="matchSel" aria-label="Match length">
@@ -869,6 +884,7 @@ function endTurn(bust,why){
   const nx=G.players[G.cur],req=G.players.length>1?nx:p;
   let line=bust||total===0?"No score.":total===180?"One hundred and eighty!":words(total)+".";
   if(req.rem<=170&&outRoutes(req.rem,3,1).length)line+=G.players.length>1?` ${req.name}, you require ${words(req.rem)}.`:` You require ${words(req.rem)}.`;
+  if(p.bot&&!G.prac){botCall(p,bust?"bust":total);return}
   if(!bust&&total>=140)flash(String(total),total===180?`${p.name}: maximum!`:`${p.name}: ton-forty plus`);
   if(P.call)say(line,!bust&&total>=100);else if(!bust&&total>=100)say(total===180?"One hundred and eighty!":words(total)+"!",true);
 }
@@ -923,7 +939,7 @@ function showWin(p,total,dartsTxt,aw){
   $("#winScore").textContent=matchLine()||`${G.start} · ${G.out==="double"?"double out":"straight out"}`;
   $("#winNext").textContent=match?"New game":aw.setWon?"Next set":"Next leg";$("#winShare").hidden=!match;
   $("#winBox").hidden=false;$("#winNext").focus();confetti();
-  say(`Game shot, and the ${match&&G.bestOf>1?"match":aw.setWon?"set":"leg"}, ${p.name}!`,true);
+  say(`Game shot, and the ${match&&G.bestOf>1?"match":aw.setWon?"set":"leg"}, ${p.name}!`+(p.bot?" "+(botProfile(p).lines.out||""):""),true,!!p.bot);
   result(`${p.name} checked out ${total}!`,"ok");
 }
 $("#winNext").onclick=()=>{
@@ -1233,15 +1249,16 @@ function renderMatch(){
 }
 function openNames(){
   const x=kind()==="x01";$("#hcTip").hidden=!x;
-  const opts=`<option value="0">Person</option>`+BOT_LEVELS.map(l=>`<option value="${l}">Computer, ${l} average</option>`).join("");
+  const opts=`<option value="0">Person</option>`+BOT_ORDER.map(id=>`<option value="${id}">Computer: ${BOTS[id].name} (${BOTS[id].style.toLowerCase()})</option>`).join("");
   $("#namesList").innerHTML=(x?`<div class="nhead"><span>&nbsp;</span><span>Name</span><span>Starts on</span></div>`:"")+G.players.map((p,i)=>`<div class="nrow${x?" hc":""}"><label class="lbl" for="nm${i}">Player ${i+1}</label><input id="nm${i}" maxlength="16" autocomplete="off" autocapitalize="words">${x?`<input class="hcin" id="hc${i}" type="number" inputmode="numeric" min="2" max="1001" placeholder="${G.start}" aria-label="Player ${i+1} starts on">`:""}<select class="botsel" id="bt${i}" aria-label="Player ${i+1}: person or computer">${opts}</select></div>`).join("");
-  G.players.forEach((p,i)=>{$("#nm"+i).value=p.name;$("#bt"+i).value=String(p.bot||0);if(x&&G.hc&&G.hc[i])$("#hc"+i).value=G.hc[i]});
+  G.players.forEach((p,i)=>{$("#nm"+i).value=p.name;$("#bt"+i).value=BOTS[p.bot]?p.bot:"0";if(x&&G.hc&&G.hc[i])$("#hc"+i).value=G.hc[i]});
   $("#namesBox").hidden=false;$("#nm0").focus();$("#nm0").select();
 }
 $("#namesBtn").onclick=()=>{if($("#namesBox").hidden)openNames();else $("#namesBox").hidden=true};
 $("#namesCancel").onclick=()=>{$("#namesBox").hidden=true};
-$("#namesSave").onclick=()=>{G.players.forEach((p,i)=>{const v=($("#nm"+i).value||"").trim(),b=+($("#bt"+i)||{}).value||0;
-    p.name=v||`Player ${i+1}`;if(b&&!p.bot&&/^Player \d$/.test(p.name))p.name=G.players.some(q=>q!==p&&q.name==="Computer")?`Computer ${i+1}`:"Computer";p.bot=b;if(!b)delete p.bot});
+$("#namesSave").onclick=()=>{G.players.forEach((p,i)=>{const v=($("#nm"+i).value||"").trim(),bv=($("#bt"+i)||{}).value||"0",b=BOTS[bv]?bv:0;
+    const wasDefault=/^Player \d$/.test(v)||!v||Object.values(BOTS).some(B=>B.name===v)||/^Computer/.test(v);
+    p.name=v||`Player ${i+1}`;if(b&&b!==p.bot&&wasDefault)p.name=BOTS[b].name;if(!b&&p.bot&&wasDefault)p.name=`Player ${i+1}`;p.bot=b;if(!b)delete p.bot});
   let note="";
   if(kind()==="x01"){const before=JSON.stringify(G.hc||[]);G.hc=G.players.map((p,i)=>{const v=parseInt(($("#hc"+i)||{}).value,10);return v>=2&&v<=1001&&v!==G.start?v:null});if(!G.hc.some(Boolean))G.hc=null;
     if(JSON.stringify(G.hc||[])!==before){if(!gameStarted()){G.players.forEach((p,i)=>{p.rem=startFor(i)});note=" Start scores set."}else note=" New start scores apply from the next leg."}}
@@ -1252,14 +1269,14 @@ function render(){
   const b=$("#board");b.innerHTML="";const np=G.players.length;b.className="board"+(np===3?" n3":"");b.style.gridTemplateColumns=np===1?"1fr":np===3?"repeat(3,minmax(0,1fr))":"repeat(2,minmax(0,1fr))";
   const altK=kind()!=="x01";
   G.players.forEach((p,i)=>{const el=document.createElement("div");el.className="pc"+(i===G.cur?" on":"");
-    if(altK){el.innerHTML=`<input id="pn${i}" aria-label="Player ${i+1} name" maxlength="16">`+altCard(p,i)+(p.bot?`<span class="cpu">Computer · ${p.bot} avg</span>`:"");
+    if(altK){el.innerHTML=`<input id="pn${i}" aria-label="Player ${i+1} name" maxlength="16">`+altCard(p,i)+(p.bot?`<span class="cpu">${esc(botLabel(p))}</span>`:"");
       const inp=el.querySelector("input");inp.value=p.name;inp.oninput=()=>{p.name=inp.value.trim()||`Player ${i+1}`;save();renderTurn();renderLog();renderStats();renderCricket()};
       b.appendChild(el);return}
     const live=i===G.cur?p.rem-turnSum():p.rem,avg=p.legDarts?(p.legScored/p.legDarts*3).toFixed(1):"–";
     el.innerHTML=`<input id="pn${i}" aria-label="Player ${i+1} name" maxlength="16"><span class="rem">${live}</span>`+
       `<span class="pout">${(()=>{if(G.din&&!p.inn)return"";const r=live<=170?outRoutes(live,i===G.cur?3-G.turn.length:3,1)[0]:null;return r?"Out: "+r.map(lab).join(" "):""})()}</span>`+
       `<span class="pmeta"><span>Avg ${avg}</span><span>Last ${p.last===null?"–":esc(p.last)}</span></span>`+(G.hc&&G.hc[i]&&!G.prac?`<span class="pmeta"><span>Started on ${G.hc[i]}</span></span>`:"")+
-      (G.din&&!p.inn?`<span class="pmeta"><span>Needs a double to start</span></span>`:"")+(p.bot?`<span class="cpu">Computer · ${p.bot} avg</span>`:"")+legDots(p);
+      (G.din&&!p.inn?`<span class="pmeta"><span>Needs a double to start</span></span>`:"")+(p.bot?`<span class="cpu">${esc(botLabel(p))}</span>`:"")+legDots(p);
     const inp=el.querySelector("input");inp.value=p.name;inp.oninput=()=>{p.name=inp.value.trim()||`Player ${i+1}`;save();renderTurn();renderLog();renderStats()};
     b.appendChild(el)});
   renderTurn();renderLog();renderStats();renderCalc();renderMatch();renderPractice();renderHeat();renderCricket();renderCareer();
@@ -1513,7 +1530,7 @@ function crDart(p,d){
   if(!CR.includes(d.n))return 0;
   let m=d.n===25?(d.m===2?2:1):d.m,got=0;const others=G.players.filter(q=>q!==p);
   while(m-->0){if(p.mk[d.n]<3){p.mk[d.n]++;got++}else if(others.some(q=>q.mk[d.n]<3)){p.pts+=d.n;got++}}
-  p.lm+=got;p.tmarks=(p.tmarks||0)+got;return got;
+  p.lm+=got;p.tmarks=(p.tmarks||0)+got;p.tmk=(p.tmk||0)+got;return got;
 }
 const crClosed=p=>CR.every(n=>p.mk[n]>=3);
 const leadBy=(ps,f,unit,lowWins)=>{if(ps.length<2)return"";const vs=ps.map(f),b=lowWins?Math.min(...vs):Math.max(...vs),l=ps.filter((p,i)=>vs[i]===b);
@@ -1711,14 +1728,16 @@ function altDarts(ds){
 function altEndTurn(won){
   const E=K[kind()],i=G.cur,p=G.players[i],{score,lf}=E.endTurn(p);
   G.log.push({who:i,alt:true,score,lf,darts:G.turn.map(slotLab).join(" "),ds:G.turn.map(d=>[d.n,d.m])});
-  p.last=score;G.turn=[];
+  p.last=score;G.turn=[];const tmk=p.tmk||0;p.tmk=0;
   if(won){save();return}
   const ps=G.players,isDone=q=>E.done?E.done(q):false;
   if(ps.every(isDone)){save();render();finishAlt(E.final?E.final():i);return}
   let n=G.cur;do{n=(n+1)%ps.length}while(isDone(ps[n]));G.cur=n;
   save();render();
   const nx=ps[G.cur];result(`${p.name}: ${score}. ${E.status(nx)}.`,"ok");
-  if(P.call)say(`${E.status(nx)}.`);
+  if(p.bot&&kind()==="cricket"){const m=tmk;flash(`${m} mark${m===1?"":"s"}`,`${p.name} · ${p.pts} pts`);say(`${p.name}, ${m?words(m)+" mark"+(m===1?"":"s"):"no marks"}.`,true,true)}
+  else if(p.bot){const t=String(score).replace(/^D(\d+)/,"double $1").replace(/^T(\d+)/,"treble $1").replace(/\+/g,"plus ").replace(/−/g,"minus ");flash(String(score).split(": ").pop(),p.name);say(`${p.name}, ${t}.`,true,true)}
+  else if(P.call)say(`${E.status(nx)}.`);
 }
 function finishAlt(w){
   const k=kind(),E=K[k],p=G.players[w],aw=awardLeg(p);
@@ -1731,7 +1750,7 @@ function finishAlt(w){
   $("#winScore").textContent=matchLine()||(G.players.length>1?G.players.map(q=>`${q.name} ${E.big(q)}`).join(" · "):"");
   $("#winNext").textContent=match?"New game":aw.setWon?"Next set":"Next leg";$("#winShare").hidden=!match;
   $("#winBox").hidden=false;$("#winNext").focus();confetti();
-  say(`Game shot, and the ${match&&G.bestOf>1?"match":aw.setWon?"set":"game"}, ${p.name}!`,true);
+  say(`Game shot, and the ${match&&G.bestOf>1?"match":aw.setWon?"set":"game"}, ${p.name}!`+(p.bot?" "+(botProfile(p).lines.out||""):""),true,!!p.bot);
   result(`${p.name} wins ${E.name}!`,"ok");
 }
 function altCard(p,i){const E=K[kind()],m=E.meta(p);void i;
@@ -1966,7 +1985,7 @@ function renderApp(){
   $("#bkMsg").textContent=(last?`Last backup: ${new Date(last).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}. `:"No backup yet. ")+"A backup holds your match, practice sets and legs, player stats and settings, in one small file.";
 }
 $("#appBox").addEventListener("toggle",renderApp);
-const APP_VER="20 Dec 2026 · computer, tournaments, 9 games";
+const APP_VER="20 Dec 2026 · computer characters";
 $("#appVer").textContent=`Version: ${APP_VER}`;
 // when a newer version has been fetched in the background, offer it straight away
 // only when an update replaces an older version (not the very first install), and never mid-game
@@ -2004,7 +2023,11 @@ function gauss(){let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();r
 function aimPoint(d){if(!d||!d.n||d.n===25)return[0,0];const a=ORDER.indexOf(d.n)*18*Math.PI/180,r=d.m===3?103:d.m===2?166:60;return[r*Math.sin(a),r*Math.cos(a)]}
 function segAt(x,y){const r=Math.hypot(x,y);if(r<=6.35)return{n:25,m:2};if(r<=15.9)return{n:25,m:1};if(r>170)return{n:0,m:1};
   const th=((Math.atan2(x,y)*180/Math.PI+9)%360+360)%360,n=ORDER[Math.floor(th/18)%20];return{n,m:r>=99&&r<=107?3:r>=162?2:1}}
-function botThrow(p,aim){const s=BOT_SIG[p.bot]||13.1,[ax,ay]=aimPoint(aim);return segAt(ax+gauss()*s,ay+gauss()*s)}
+function botThrow(p,aim){const B=botProfile(p);let s=aim&&aim.m===2?B.f:B.s;
+  if(B.trait==="lucky"){if(!G.turn.length||p.hot==null)p.hot=.6+Math.random()*.9;s*=p.hot}
+  if(B.trait==="nervy"&&kind()==="x01"&&G.players.some(q=>q!==p&&q.rem<=100))s*=1.35;
+  if(B.trait==="rookie")s*=Math.max(.75,1-.05*(G.legs||[]).length);
+  const[ax,ay]=aimPoint(aim);return segAt(ax+gauss()*s,ay+gauss()*s)}
 function botAim(p){
   const k=kind();if(k!=="x01")return K[k].aim(p).d;
   const live=p.rem-turnSum(),left=3-G.turn.length;
@@ -2019,9 +2042,60 @@ function botTick(){
   const key=botState();if(key===botKey&&botT)return;
   clearTimeout(botT);botKey=key;
   botT=setTimeout(()=>{botT=null;botKey="";if(botState()!==key)return;const q=G.players[G.cur];if(!q.bot||winOpen)return;
-    const d=botThrow(q,botAim(q));$("#said").textContent=`${q.name} throws`;botBusy=true;try{addDarts([d])}finally{botBusy=false}},window.__botFast?5:G.turn.length?900:1400);
+    const d=botThrow(q,botAim(q));$("#said").textContent=`${q.name} throws`;botBusy=true;try{addDarts([d])}finally{botBusy=false}},window.__botFast?5:G.turn.length?900:(speaking?2600:1400));
 }
 const isBotTurn=()=>MODE==="match"&&!G.prac&&G.players[G.cur]&&G.players[G.cur].bot&&!botBusy;
+
+/* ---------- computer characters ----------
+   Each has its own scatter for scoring darts (s) and for darts at a double (f), in mm, and sometimes a trait:
+   rookie = improves each leg, lucky = hot or cold each visit, nervy = shakes when you're close to finishing.
+   Averages and checkout rates are from 3,000 simulated 501 legs each. */
+const BOTS={
+  rosie:{name:"Rookie Rosie",style:"Beginner who learns fast",avg:34,co:10,s:30,f:26,trait:"rookie",sc:1,fi:1,blurb:"New to darts and a bit wild, but she gets better every leg you play her.",
+    lines:{180:"Did I just do that?!",ton:"Ooh, that's a good one!",low:"I'm still learning!",out:"I won a leg! I actually won a leg!",bust:"Oops!"}},
+  eddie:{name:"Steady Eddie",style:"Pub regular",avg:46,co:19,s:19,f:15,sc:2,fi:2,blurb:"Never brilliant, never terrible. Keeps it tidy and never panics.",
+    lines:{180:"Well, I'll be.",ton:"Steady as she goes.",low:"Slow and steady.",out:"Nice and steady.",bust:"Bit too steady there."}},
+  lou:{name:"Lucky Lou",style:"Streaky",avg:61,co:24,s:13,f:13,trait:"lucky",sc:3,fi:3,blurb:"Red hot one visit, stone cold the next. You never know which Lou turns up.",
+    lines:{180:"Lucky Lou strikes again!",ton:"Feeling lucky!",low:"Luck's gone walkabout.",out:"Told you I was lucky.",bust:"Luck's run out."}},
+  barry:{name:"Big Barry",style:"Power scorer",avg:61,co:13,s:9.6,f:20,sc:4,fi:1,blurb:"Hits treble twenties for fun, then can't find a double to save his life.",
+    lines:{180:"Get in! That's what I'm here for!",ton:"Big Barry's warming up!",low:"Rubbish.",out:"Finally, a double!",bust:"Ah, doubles. Who needs them."}},
+  dot:{name:"Doubles Dot",style:"Deadly finisher",avg:62,co:43,s:14.5,f:7,sc:2,fi:5,blurb:"Doesn't score heavy, but leave her on a double and it's game over.",
+    lines:{180:"Even I get one sometimes.",ton:"Not bad for me.",low:"Just setting up, love.",out:"Double trouble, love.",bust:"Well, that's not like me."}},
+  nigel:{name:"Nervy Nigel",style:"Great until the pressure's on",avg:66,co:21,s:10.5,f:10.5,trait:"nervy",sc:4,fi:3,blurb:"Scores well early on, but his arm turns to jelly once you're close to finishing.",
+    lines:{180:"Oh my! Oh my goodness!",ton:"Phew, that's better.",low:"Oh dear, oh dear.",out:"I can't look. Did it go in?",bust:"Oh no, oh no, oh no."}},
+  kev:{name:"Kev the Machine",style:"All-rounder",avg:79,co:32,s:9.3,f:9.3,sc:4,fi:4,blurb:"No nerves, no fuss. Treble twenty, treble twenty, job done.",
+    lines:{180:"Maximum. As expected.",ton:"Processing.",low:"Minor malfunction.",out:"Job done.",bust:"Error. Recalculating."}},
+  prof:{name:"The Professor",style:"Tour-level pro",avg:95,co:47,s:7.2,f:6.4,sc:5,fi:5,blurb:"Knows every checkout route and hits most of them. Bring your best game.",
+    lines:{180:"Textbook.",ton:"As the numbers suggest.",low:"Hm. Curious.",out:"Elementary.",bust:"A rare miscalculation."}}};
+const BOT_ORDER=["rosie","eddie","lou","barry","dot","nigel","kev","prof"];
+function botProfile(p){if(BOTS[p.bot])return BOTS[p.bot];const s=BOT_SIG[p.bot]||13.1;return{name:"Computer",style:`${p.bot} average`,s,f:s,lines:{}}}
+const botLabel=p=>{const B=botProfile(p);return BOTS[p.bot]?B.style:`Computer · ${p.bot} avg`};
+// what the computer says and shows after each visit
+function botCall(p,v,extraTxt){
+  const L=botProfile(p).lines||{},bust=v==="bust";
+  const line=extraTxt||(bust?"Bust.":v===180?"One hundred and eighty!":v===0?"No score.":words(v)+".");
+  const quip=bust?L.bust:v===180?L[180]:v>=100&&Math.random()<.6?L.ton:typeof v==="number"&&v<30&&Math.random()<.5?L.low:"";
+  flash(bust?"BUST":String(v),`${p.name}${quip?": "+quip:""}`);
+  say(`${p.name}, ${line}${quip?" "+quip:""}`,true,true);
+}
+const meter=n=>`<span class="mtr" aria-label="${n} out of 5">${[1,2,3,4,5].map(k=>`<i class="${k<=n?"on":""}"></i>`).join("")}</span>`;
+function renderBotPicker(){
+  $("#botCards").innerHTML=BOT_ORDER.map(id=>{const B=BOTS[id];return`<div class="bcard">
+    <div class="bh"><b>${esc(B.name)}</b><span>${esc(B.style)}</span></div>
+    <p>${esc(B.blurb)}</p>
+    <div class="bst"><span>Scoring</span>${meter(B.sc)}<span>Finishing</span>${meter(B.fi)}</div>
+    <div class="bnum">About ${B.avg} average · checks out ${B.co}% of goes at a double</div>
+    <button type="button" data-bot="${id}">Play ${esc(B.name)}</button></div>`}).join("")}
+function playBot(id){const B=BOTS[id];if(!B)return;
+  const me=G.players.find(q=>!q.bot),myName=me?me.name:"Player 1";
+  askNew(`Play ${B.name}?`,()=>{G.players=[newPlayer(myName,G.start),Object.assign(newPlayer(B.name,G.start),{bot:id})];if(K[G.kind]&&K[G.kind].min>2)G.kind="x01"});
+  $("#botPicker").hidden=true;$("#botBtn").textContent="Play the computer";
+  window.scrollTo({top:0,behavior:"smooth"});
+  result(`${myName} v ${B.name} (${B.style.toLowerCase()}). ${myName} throws first. Game on!`,"ok");
+  say(`${B.name}. ${B.lines.ton||""} Game on!`,true,true);
+}
+$("#botBtn").onclick=()=>{const b=$("#botPicker"),open=b.hidden;b.hidden=!open;$("#botBtn").textContent=open?"Close the computer list":"Play the computer";if(open){renderBotPicker();b.scrollIntoView({behavior:"smooth",block:"start"})}};
+$("#botCards").addEventListener("click",e=>{const b=e.target.closest("button[data-bot]");if(b)playBot(b.dataset.bot)});
 
 /* ---------- tournaments ---------- */
 const TKEY="ocheTour";

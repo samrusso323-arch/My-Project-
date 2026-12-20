@@ -865,7 +865,7 @@ function micBack(){clearTimeout(micBackT);micBackT=setTimeout(async()=>{if(!eng.
   catch(e){engineStop();result("The mic stopped after the caller spoke. Tap the mic to carry on.","err")}},250)}
 
 /* ---------- recorded caller ----------
-   250 short recordings (every score, game shots, the characters) in one 1.9 MB file, played through the
+   250 short recordings (every score, game shots, the characters' names) in one 2.4 MB file, played through the
    page's own audio. iPhones keep that playing while the microphone is on, unlike the phone's built-in speech. */
 const CL={idx:null,bin:null,p:null,cache:new Map(),ac:null};
 function clLoad(){if(CL.p)return CL.p;
@@ -999,7 +999,7 @@ function showWin(p,total,dartsTxt,aw){
   $("#winScore").textContent=matchLine()||`${G.start} · ${G.out==="double"?"double out":"straight out"}`;
   $("#winNext").textContent=match?"New game":aw.setWon?"Next set":"Next leg";$("#winShare").hidden=!match;
   $("#winBox").hidden=false;$("#winNext").focus();confetti();
-  if(callMode()!=="off")callOut([`gs_${match&&G.bestOf>1?"match":aw.setWon?"set":"leg"}`,p.bot&&BOTS[p.bot]?`q_${p.bot}_out`:null],`Game shot, and the ${match&&G.bestOf>1?"match":aw.setWon?"set":"leg"}, ${p.name}!`+(p.bot?" "+(botProfile(p).lines.out||""):""));
+  if(callMode()!=="off")callOut([`gs_${match&&G.bestOf>1?"match":aw.setWon?"set":"leg"}`],`Game shot, and the ${match&&G.bestOf>1?"match":aw.setWon?"set":"leg"}!`);
   result(`${p.name} checked out ${total}!`,"ok");
 }
 $("#winNext").onclick=()=>{
@@ -1814,7 +1814,7 @@ function finishAlt(w){
   $("#winScore").textContent=matchLine()||(G.players.length>1?G.players.map(q=>`${q.name} ${E.big(q)}`).join(" · "):"");
   $("#winNext").textContent=match?"New game":aw.setWon?"Next set":"Next leg";$("#winShare").hidden=!match;
   $("#winBox").hidden=false;$("#winNext").focus();confetti();
-  if(callMode()!=="off")callOut([match&&G.bestOf>1?"gs_match":aw.setWon?"gs_set":"gs_game",p.bot&&BOTS[p.bot]?`q_${p.bot}_out`:null],`Game shot, and the ${match&&G.bestOf>1?"match":aw.setWon?"set":"game"}, ${p.name}!`+(p.bot?" "+(botProfile(p).lines.out||""):""));
+  if(callMode()!=="off")callOut([match&&G.bestOf>1?"gs_match":aw.setWon?"gs_set":"gs_game"],`Game shot, and the ${match&&G.bestOf>1?"match":aw.setWon?"set":"game"}!`);
   result(`${p.name} wins ${E.name}!`,"ok");
 }
 function altCard(p,i){const E=K[kind()],m=E.meta(p);void i;
@@ -2049,7 +2049,7 @@ function renderApp(){
   $("#bkMsg").textContent=(last?`Last backup: ${new Date(last).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}. `:"No backup yet. ")+"A backup holds your match, practice sets and legs, player stats and settings, in one small file.";
 }
 $("#appBox").addEventListener("toggle",renderApp);
-const APP_VER="20 Dec 2026 · recorded caller, mic always on";
+const APP_VER="20 Dec 2026 · big-stage caller";
 $("#appVer").textContent=`Version: ${APP_VER}`;
 // when a newer version has been fetched in the background, offer it straight away
 // only when an update replaces an older version (not the very first install), and never mid-game
@@ -2115,34 +2115,24 @@ const isBotTurn=()=>MODE==="match"&&!G.prac&&G.players[G.cur]&&G.players[G.cur].
    rookie = improves each leg, lucky = hot or cold each visit, nervy = shakes when you're close to finishing.
    Averages and checkout rates are from 3,000 simulated 501 legs each. */
 const BOTS={
-  rosie:{name:"Rookie Rosie",style:"Beginner who learns fast",avg:34,co:10,s:30,f:26,trait:"rookie",sc:1,fi:1,blurb:"New to darts and a bit wild, but she gets better every leg you play her.",
-    lines:{180:"Did I just do that?!",ton:"Ooh, that's a good one!",low:"I'm still learning!",out:"I won a leg! I actually won a leg!",bust:"Oops!"}},
-  eddie:{name:"Steady Eddie",style:"Pub regular",avg:46,co:19,s:19,f:15,sc:2,fi:2,blurb:"Never brilliant, never terrible. Keeps it tidy and never panics.",
-    lines:{180:"Well, I'll be.",ton:"Steady as she goes.",low:"Slow and steady.",out:"Nice and steady.",bust:"Bit too steady there."}},
-  lou:{name:"Lucky Lou",style:"Streaky",avg:61,co:24,s:13,f:13,trait:"lucky",sc:3,fi:3,blurb:"Red hot one visit, stone cold the next. You never know which Lou turns up.",
-    lines:{180:"Lucky Lou strikes again!",ton:"Feeling lucky!",low:"Luck's gone walkabout.",out:"Told you I was lucky.",bust:"Luck's run out."}},
-  barry:{name:"Big Barry",style:"Power scorer",avg:61,co:13,s:9.6,f:20,sc:4,fi:1,blurb:"Hits treble twenties for fun, then can't find a double to save his life.",
-    lines:{180:"Get in! That's what I'm here for!",ton:"Big Barry's warming up!",low:"Rubbish.",out:"Finally, a double!",bust:"Ah, doubles. Who needs them."}},
-  dot:{name:"Doubles Dot",style:"Deadly finisher",avg:62,co:43,s:14.5,f:7,sc:2,fi:5,blurb:"Doesn't score heavy, but leave her on a double and it's game over.",
-    lines:{180:"Even I get one sometimes.",ton:"Not bad for me.",low:"Just setting up, love.",out:"Double trouble, love.",bust:"Well, that's not like me."}},
-  nigel:{name:"Nervy Nigel",style:"Great until the pressure's on",avg:66,co:21,s:10.5,f:10.5,trait:"nervy",sc:4,fi:3,blurb:"Scores well early on, but his arm turns to jelly once you're close to finishing.",
-    lines:{180:"Oh my! Oh my goodness!",ton:"Phew, that's better.",low:"Oh dear, oh dear.",out:"I can't look. Did it go in?",bust:"Oh no, oh no, oh no."}},
-  kev:{name:"Kev the Machine",style:"All-rounder",avg:79,co:32,s:9.3,f:9.3,sc:4,fi:4,blurb:"No nerves, no fuss. Treble twenty, treble twenty, job done.",
-    lines:{180:"Maximum. As expected.",ton:"Processing.",low:"Minor malfunction.",out:"Job done.",bust:"Error. Recalculating."}},
-  prof:{name:"The Professor",style:"Tour-level pro",avg:95,co:47,s:7.2,f:6.4,sc:5,fi:5,blurb:"Knows every checkout route and hits most of them. Bring your best game.",
-    lines:{180:"Textbook.",ton:"As the numbers suggest.",low:"Hm. Curious.",out:"Elementary.",bust:"A rare miscalculation."}}};
+  rosie:{name:"Rookie Rosie",style:"Beginner who learns fast",avg:34,co:10,s:30,f:26,trait:"rookie",sc:1,fi:1,blurb:"New to darts and a bit wild, but she gets better every leg you play her."},
+  eddie:{name:"Steady Eddie",style:"Pub regular",avg:46,co:19,s:19,f:15,sc:2,fi:2,blurb:"Never brilliant, never terrible. Keeps it tidy and never panics."},
+  lou:{name:"Lucky Lou",style:"Streaky",avg:61,co:24,s:13,f:13,trait:"lucky",sc:3,fi:3,blurb:"Red hot one visit, stone cold the next. You never know which Lou turns up."},
+  barry:{name:"Big Barry",style:"Power scorer",avg:61,co:13,s:9.6,f:20,sc:4,fi:1,blurb:"Hits treble twenties for fun, then can't find a double to save his life."},
+  dot:{name:"Doubles Dot",style:"Deadly finisher",avg:62,co:43,s:14.5,f:7,sc:2,fi:5,blurb:"Doesn't score heavy, but leave her on a double and it's game over."},
+  nigel:{name:"Nervy Nigel",style:"Great until the pressure's on",avg:66,co:21,s:10.5,f:10.5,trait:"nervy",sc:4,fi:3,blurb:"Scores well early on, but his arm turns to jelly once you're close to finishing."},
+  kev:{name:"Kev the Machine",style:"All-rounder",avg:79,co:32,s:9.3,f:9.3,sc:4,fi:4,blurb:"No nerves, no fuss. Treble twenty, treble twenty, job done."},
+  prof:{name:"The Professor",style:"Tour-level pro",avg:95,co:47,s:7.2,f:6.4,sc:5,fi:5,blurb:"Knows every checkout route and hits most of them. Bring your best game."}};
 const BOT_ORDER=["rosie","eddie","lou","barry","dot","nigel","kev","prof"];
-function botProfile(p){if(BOTS[p.bot])return BOTS[p.bot];const s=BOT_SIG[p.bot]||13.1;return{name:"Computer",style:`${p.bot} average`,s,f:s,lines:{}}}
+function botProfile(p){if(BOTS[p.bot])return BOTS[p.bot];const s=BOT_SIG[p.bot]||13.1;return{name:"Computer",style:`${p.bot} average`,s,f:s}}
 const botLabel=p=>{const B=botProfile(p);return BOTS[p.bot]?B.style:`Computer · ${p.bot} avg`};
 // what the computer says and shows after each visit
 function botCall(p,v,extraTxt){
-  const L=botProfile(p).lines||{},bust=v==="bust";
-  const line=extraTxt||(bust?"Bust.":v===180?"One hundred and eighty!":v===0?"No score.":words(v)+".");
-  const qt=bust?"bust":v===180?"180":v>=100&&Math.random()<.6?"ton":typeof v==="number"&&v<30&&Math.random()<.5?"low":"",quip=qt?L[qt]:"";
-  flash(bust?"BUST":String(v),`${p.name}${quip?": "+quip:""}`);
+  const bust=v==="bust",line=extraTxt||(bust?"Bust.":v===180?"One hundred and eighty!":v===0?"No score.":words(v)+".");
+  flash(bust?"BUST":String(v),p.name);
   if(callMode()==="off")return;
   const id=BOTS[p.bot]?p.bot:null;
-  callOut(id?["b_"+id,extraTxt?null:scoreKey(bust?0:v,bust),qt?`q_${id}_${qt}`:null]:[],`${p.name}, ${line}${quip?" "+quip:""}`);
+  callOut(id?["b_"+id,extraTxt?null:scoreKey(bust?0:v,bust)]:[],`${p.name}, ${line}`);
 }
 const meter=n=>`<span class="mtr" aria-label="${n} out of 5">${[1,2,3,4,5].map(k=>`<i class="${k<=n?"on":""}"></i>`).join("")}</span>`;
 function renderBotPicker(){
@@ -2158,7 +2148,7 @@ function playBot(id){const B=BOTS[id];if(!B)return;
   $("#botPicker").hidden=true;$("#botBtn").textContent="Play the computer";
   window.scrollTo({top:0,behavior:"smooth"});
   result(`${myName} v ${B.name} (${B.style.toLowerCase()}). ${myName} throws first. Game on!`,"ok");
-  callOut(["b_"+id,`q_${id}_ton`,"gameon"],`${B.name}. ${B.lines.ton||""} Game on!`);
+  callOut(["b_"+id,"gameon"],`${B.name}. Game on!`);
 }
 $("#botBtn").onclick=()=>{const b=$("#botPicker"),open=b.hidden;b.hidden=!open;$("#botBtn").textContent=open?"Close the computer list":"Play the computer";if(open){renderBotPicker();b.scrollIntoView({behavior:"smooth",block:"start"})}};
 $("#botCards").addEventListener("click",e=>{const b=e.target.closest("button[data-bot]");if(b)playBot(b.dataset.bot)});

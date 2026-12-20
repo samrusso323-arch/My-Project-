@@ -588,7 +588,8 @@ summary{cursor:pointer;font:600 15px var(--body)}
     <label class="lbl" for="awakeOn">Keep the screen on during games</label>
     <input type="checkbox" id="awakeOn" checked>
   </div>
-  <div class="btnrow" style="margin-top:10px"><button type="button" id="voiceTest">Hear the caller</button></div>
+  <div class="btnrow" style="margin-top:10px"><button type="button" id="voiceTest">Sound check: hear the caller</button></div>
+  <p class="tip" id="soundMsg" style="margin:6px 0 0"></p>
   <p class="tip">Ask the caller: say "what do I need?" or "what's the score?". Tap a player's name on the scoreboard to rename them. Changing the game, finish, match or players starts a new game.</p>
 </details>
 <details id="appBox">
@@ -842,12 +843,27 @@ function unlockSpeech(){if(speechReady||!("speechSynthesis" in window))return;tr
 addEventListener("pointerdown",unlockSpeech,{passive:true});addEventListener("keydown",unlockSpeech);
 function say(text,big,force){
   if(!(force||P.call||(big&&callMode()!=="off"))||!("speechSynthesis" in window))return;
-  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.rate=big?.9:1;u.pitch=big?.95:1;
-    const vs=speechSynthesis.getVoices(),v=(P.voice&&vs.find(v=>v.voiceURI===P.voice))||vs.find(v=>/en[-_]GB/i.test(v.lang))||vs.find(v=>/^en/i.test(v.lang));if(v){u.voice=v;u.lang=v.lang}
+  try{
+    const u=new SpeechSynthesisUtterance(text);u.rate=big?.9:1;u.pitch=big?.95:1;u.volume=1;
+    // only pin a voice the player chose; otherwise let the phone use its own English voice
+    const vs=speechSynthesis.getVoices(),v=P.voice&&vs.find(v=>v.voiceURI===P.voice);if(v){u.voice=v;u.lang=v.lang}else u.lang=/^en-(AU|GB|NZ|IE|US)$/.test(P.lang)?P.lang:"en-AU";
     speaking=true;clearTimeout(quiet);
-    const done=()=>{if(!speaking)return;speaking=false;setTimeout(()=>{consumed=norm(lastFull)},350)};
-    u.onend=u.onerror=done;setTimeout(done,Math.min(6000,1200+text.length*70));speechSynthesis.speak(u)}catch(e){speaking=false}
+    let ended=false;const done=()=>{if(ended)return;ended=true;speaking=false;setTimeout(()=>{consumed=norm(lastFull)},350);micBack()};
+    u.onend=u.onerror=done;setTimeout(done,Math.min(7000,1600+text.length*75));
+    // iPhones mute a page's speech while it holds the microphone: let go of the mic while the caller talks
+    const held=micLetGo();
+    const go=()=>{try{speechSynthesis.resume();speechSynthesis.speak(u)}catch(e){done()}};
+    // Safari drops speech started straight after cancel(), so leave a short gap
+    if(speechSynthesis.speaking||speechSynthesis.pending){speechSynthesis.cancel();setTimeout(go,held?260:90)}else if(held)setTimeout(go,220);else go();
+  }catch(e){speaking=false}
 }
+// release the microphone (the built-in listener keeps running and picks up again once the mic is back)
+function micLetGo(){if(P.micPause===false||!eng.stream)return false;try{eng.stream.getTracks().forEach(t=>t.stop())}catch(e){}eng.stream=null;try{eng.src&&eng.src.disconnect()}catch(e){}eng.src=null;return true}
+let micBackT=null;
+function micBack(){clearTimeout(micBackT);micBackT=setTimeout(async()=>{if(!eng.on||eng.stream||speaking)return;
+  try{eng.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
+    if(!eng.on){micLetGo();return}eng.src=eng.ctx.createMediaStreamSource(eng.stream);if(eng.node)eng.src.connect(eng.node);try{eng.ctx.resume()}catch(_){}}
+  catch(e){engineStop();result("The mic stopped after the caller spoke. Tap the mic to carry on.","err")}},250)}
 
 /* ---------- scoring, one dart at a time ---------- */
 const turnSum=()=>G.turn.reduce((a,d)=>a+(d.z?0:val(d)),0);
@@ -1134,18 +1150,19 @@ async function engineStart(){
     eng.rec.on("partialresult",m=>{const t=(m.result&&m.result.partial||"").replace(/\[unk\]/g,"").trim();if(t&&!speaking)$("#said").textContent=`Hearing: "${t}"`});
   }
   if(!eng.node){
-    const src=eng.ctx.createMediaStreamSource(eng.stream),node=eng.ctx.createScriptProcessor(4096,1,1);
+    const node=eng.ctx.createScriptProcessor(4096,1,1);
     node.onaudioprocess=e=>{
       const buf=e.inputBuffer;
       if(eng.on&&!speaking){try{eng.rec.acceptWaveform(buf)}catch(_){}}
       const now=performance.now();if(now-eng.lvlAt>90){eng.lvlAt=now;const d=buf.getChannelData(0);let s=0;for(let i=0;i<d.length;i+=8)s+=d[i]*d[i];
         const lv=eng.on?Math.min(1,Math.sqrt(s/(d.length/8))*7):0;$("#lvl").style.width=(lv*100).toFixed(0)+"%"}};
-    src.connect(node);node.connect(eng.ctx.destination);eng.node=node;
+    node.connect(eng.ctx.destination);eng.node=node;
   }
+  if(!eng.src&&eng.stream){eng.src=eng.ctx.createMediaStreamSource(eng.stream);eng.src.connect(eng.node)}
   markLive(true);engUI();result("Listening. Just say your darts, like \"twenty, twenty, twenty\".","ok");
   setTimeout(()=>{if(eng.on)try{localStorage.setItem("ocheEngineCrashes","0")}catch(e){}},120000);   // two calm minutes: not crashing
 }
-function engineStop(){eng.on=false;markLive(false);$("#lvl").style.width="0";try{eng.ctx&&eng.ctx.suspend()}catch(e){}engUI();result("Mic off. Tap it to start listening again.","ok")}
+function engineStop(){eng.on=false;markLive(false);$("#lvl").style.width="0";clearTimeout(micBackT);{const k=P.micPause;P.micPause=true;micLetGo();P.micPause=k}try{eng.ctx&&eng.ctx.suspend()}catch(e){}engUI();result("Mic off. Tap it to start listening again.","ok")}
 function engUI(){
   if(!useEngine()){micUI();return}
   const b=$("#micBtn"),ctxOk=!eng.ctx||eng.ctx.state==="running";
@@ -1995,7 +2012,7 @@ function renderApp(){
   $("#bkMsg").textContent=(last?`Last backup: ${new Date(last).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}. `:"No backup yet. ")+"A backup holds your match, practice sets and legs, player stats and settings, in one small file.";
 }
 $("#appBox").addEventListener("toggle",renderApp);
-const APP_VER="20 Dec 2026 · every score called";
+const APP_VER="20 Dec 2026 · caller sound fix";
 $("#appVer").textContent=`Version: ${APP_VER}`;
 // when a newer version has been fetched in the background, offer it straight away
 // only when an update replaces an older version (not the very first install), and never mid-game
@@ -2190,7 +2207,12 @@ function fillVoices(){const s=$("#voiceSel");if(!s)return;const vs=voiceList();
 try{speechSynthesis.addEventListener("voiceschanged",fillVoices)}catch(e){}
 fillVoices();setTimeout(fillVoices,800);
 $("#voiceSel").onchange=e=>{P.voice=e.target.value;save()};
-$("#voiceTest").onclick=()=>say("One hundred and eighty! Game shot, and the match!",true,true);
+$("#voiceTest").onclick=()=>{
+  // a beep through the page's audio first, then the caller: tells apart "no sound at all" from "no speech"
+  try{const AC=window.AudioContext||window.webkitAudioContext,c=(eng&&eng.ctx)||new AC();c.resume();const o=c.createOscillator(),g=c.createGain();o.frequency.value=880;g.gain.setValueAtTime(.0001,c.currentTime);g.gain.exponentialRampToValueAtTime(.4,c.currentTime+.02);g.gain.exponentialRampToValueAtTime(.0001,c.currentTime+.35);o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+.4)}catch(e){}
+  setTimeout(()=>say("One hundred and eighty! Game shot, and the match!",true,true),500);
+  const vs=(()=>{try{return speechSynthesis.getVoices().length}catch(e){return 0}})();
+  $("#soundMsg").textContent=`You should hear a beep, then the caller. Voices on this phone: ${vs||"none listed yet"}. Microphone ${eng&&eng.stream?"in use (paused while the caller talks)":"free"}. If you hear the beep but not the caller, tell me which.`};
 
 /* ---------- ask the caller: "what do I need?", "what's the score?" ---------- */
 const spokenDart=d=>d.n===0?"miss":d.n===25?(d.m===2?"bull":"outer bull"):(d.m===3?"treble ":d.m===2?"double ":"")+words(d.n);
@@ -2288,7 +2310,7 @@ if(location.hash==="#practice")switchMode("practice");
 render();renderCalc();micUI();engUI();
 if(!SR){$("#micState").textContent="Voice needs Safari";$("#said").textContent="Open this page in Safari for the mic, or use the dart pad or keyboard mic."}
 try{speechSynthesis.getVoices()}catch(e){}
-window.__oche={parseSpeech,handle,get G(){return G},undo,outRoutes,setupShot,segAt,aimPoint};
+window.__oche={parseSpeech,handle,get G(){return G},undo,outRoutes,setupShot,segAt,aimPoint,micState:()=>({on:eng.on,mic:!!eng.stream,live:!!(eng.stream&&eng.stream.getTracks().some(t=>t.readyState==="live")),speaking})};
 }
 </script>
 </body>

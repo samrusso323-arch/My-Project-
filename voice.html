@@ -525,12 +525,18 @@ summary{cursor:pointer;font:600 15px var(--body)}
   .dbl .dv{color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
   #cpDbl h3{margin:14px 0 6px;font:600 14px var(--body);color:var(--muted)}
   #cpWeek{font:600 14px var(--body);margin:10px 0 0}
+  #cpVs h3{margin:14px 0 6px;font:600 14px var(--body);color:var(--muted)}
+  #cpVs table td:first-child{font-weight:700}
+  #cpVs tr.on td{color:var(--gold)}
+  #cpVs .who{display:block;font:600 11px var(--body);color:var(--muted)}
   </style>
   <div class="cpbar"><select id="cpSel" aria-label="Player"></select>
     <select id="cgSel" aria-label="Game"><option value="x01">All 01 games</option><option value="g101">101</option><option value="g301">301</option><option value="g501">501</option><option value="g701">701</option><option value="g1001">1001</option><option value="cricket">Cricket</option><option value="killer">Killer</option><option value="shanghai">Shanghai</option><option value="ct">Checkout trainer</option><option value="c121">121</option><option value="c40">Catch 40</option><option value="bobs">Bob's 27</option><option value="atc">Round the Clock</option><option value="halve">Halve-It</option></select></div>
+  <div class="cpbar" style="grid-template-columns:1fr"><select id="cvSel" aria-label="Against"><option value="">Against everyone</option></select></div>
   <div class="tiles" id="cpTiles"></div>
   <p id="cpWeek"></p>
   <div class="cpchart" id="cpChart"></div>
+  <div id="cpVs"></div>
   <div id="cpDbl"></div>
   <p class="tip" id="cpNote"></p>
   <div class="btnrow" style="margin-top:10px"><button type="button" id="cpCsv">Export all stats (spreadsheet)</button></div>
@@ -1913,7 +1919,19 @@ function renderCareer(){
   const sel=$("#cpSel"),want=sel.value||nkey(G.players[G.cur].name);
   sel.innerHTML=[...names].map(([k,v])=>`<option value="${esc(k)}">${esc(v)}</option>`).join("");sel.value=names.has(want)?want:sel.options[0].value;
   const gv=$("#cgSel").value,kk=gv.startsWith("g")||gv==="x01"?"x01":gv;
-  const all=H.legs.filter(r=>nkey(r.name)===sel.value),rs=all.filter(r=>r.k===kk&&(!gv.startsWith("g")||r.game===+gv.slice(1)));
+  // who each leg was against: the other players saved for that same leg
+  const byLeg=new Map();H.legs.forEach(r=>{const k=r.mid+":"+r.li;if(!byLeg.has(k))byLeg.set(k,[]);byLeg.get(k).push(r)});
+  const opps=r=>(byLeg.get(r.mid+":"+r.li)||[]).filter(o=>o!==r&&o.i!==r.i);
+  const oppKey=o=>o.bot?(BOTS[o.bot]?"bot:"+o.bot:"bot:"+o.bot):"p:"+nkey(o.name);
+  const oppName=o=>o.bot?(BOTS[o.bot]?BOTS[o.bot].name:`Computer (${o.bot} avg)`):o.name;
+  const mineAll=H.legs.filter(r=>nkey(r.name)===sel.value);
+  const inGame=r=>r.k===kk&&(!gv.startsWith("g")||r.game===+gv.slice(1));
+  const vsList=new Map();mineAll.filter(inGame).forEach(r=>opps(r).forEach(o=>{const k=oppKey(o);if(!vsList.has(k))vsList.set(k,{name:oppName(o),bot:!!o.bot})}));
+  const vs=$("#cvSel"),vWant=vs.value;
+  vs.innerHTML=`<option value="">Against everyone</option>`+[...vsList].sort((a,b)=>(b[1].bot-a[1].bot)||a[1].name.localeCompare(b[1].name)).map(([k,v])=>`<option value="${esc(k)}">Against ${esc(v.name)}${v.bot?" (computer)":""}</option>`).join("");
+  vs.value=vsList.has(vWant)?vWant:"";
+  const all=mineAll.filter(r=>!vs.value||opps(r).some(o=>oppKey(o)===vs.value)),rs=all.filter(inGame);
+  renderVs(mineAll.filter(inGame),opps,oppKey,oppName,kk,vs.value);
   const won=sumF(rs,"won"),n=rs.length;
   let C;
   if(kk==="x01"){const dd=sumF(rs,"dd"),wins=rs.filter(r=>r.won);
@@ -1976,7 +1994,18 @@ function lineChart(pts,fmt,lowerBetter){
 }
 $("#cpChart").addEventListener("click",e=>{const c=e.target.closest("[data-tip]");if(!c)return;cpTip=c.dataset.tip;const t=$("#cpTip");if(t)t.textContent=cpTip});
 $("#careerBox").addEventListener("toggle",()=>{cpTip="";renderCareer()});
-$("#cpSel").onchange=()=>{cpTip="";renderCareer()};$("#cgSel").onchange=()=>{cpTip="";renderCareer()};
+$("#cpSel").onchange=()=>{cpTip="";$("#cvSel").value="";renderCareer()};$("#cgSel").onchange=()=>{cpTip="";renderCareer()};$("#cvSel").onchange=()=>{cpTip="";renderCareer()};
+/* head to head: your record against each computer character (and each person) in this game */
+function renderVs(rs,opps,oppKey,oppName,kk,cur){
+  const t=new Map();
+  rs.forEach(r=>opps(r).forEach(o=>{const k=oppKey(o);const x=t.get(k)||{name:oppName(o),bot:!!o.bot,n:0,w:0,mp:0,md:0,op:0,od:0,mid:new Set()};
+    x.n++;x.w+=r.won?1:0;x.mid.add(r.mid);if(kk==="x01"){x.mp+=r.pts||0;x.md+=r.darts||0;x.op+=o.pts||0;x.od+=o.darts||0}t.set(k,x)}));
+  const box=$("#cpVs");if(!t.size){box.innerHTML="";return}
+  const rows=[...t].sort((a,b)=>(b[1].bot-a[1].bot)||b[1].n-a[1].n),av=(p,d)=>d?(p/d*3).toFixed(1):"–";
+  box.innerHTML=`<h3>Head to head${kk==="x01"?"":" · "+esc(KIND_NAME[kk])}</h3><div class="scroll"><table class="stats"><thead><tr><th>Against</th><th>Legs</th><th>Won</th><th>Win %</th>${kk==="x01"?"<th>Your avg</th><th>Their avg</th>":""}</tr></thead><tbody>${
+    rows.map(([k,x])=>`<tr class="${k===cur?"on":""}"><td>${esc(x.name)}${x.bot?'<span class="who">computer</span>':""}</td><td>${x.n}</td><td>${x.w}–${x.n-x.w}</td><td>${Math.round(x.w/x.n*100)}%</td>${kk==="x01"?`<td>${av(x.mp,x.md)}</td><td>${av(x.op,x.od)}</td>`:""}</tr>`).join("")}</tbody></table></div>
+    <p class="tip" style="margin:6px 0 0">Pick "Against…" above to see all your stats and the chart for just those legs.</p>`;
+}
 $("#cpDel").onclick=e=>{const b=e.currentTarget,who=$("#cpSel").value;
   if(!b.classList.contains("sure")){b.classList.add("sure");b.textContent="Tap again to delete for good";return}
   const H=loadHist();H.legs=H.legs.filter(r=>nkey(r.name)!==who);saveHist(H);renderCareer();result("Player history deleted.","ok")};
@@ -2049,7 +2078,7 @@ function renderApp(){
   $("#bkMsg").textContent=(last?`Last backup: ${new Date(last).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}. `:"No backup yet. ")+"A backup holds your match, practice sets and legs, player stats and settings, in one small file.";
 }
 $("#appBox").addEventListener("toggle",renderApp);
-const APP_VER="20 Dec 2026 · excited caller";
+const APP_VER="22 Dec 2026 · stats against each opponent";
 $("#appVer").textContent=`Version: ${APP_VER}`;
 // when a newer version has been fetched in the background, offer it straight away
 // only when an update replaces an older version (not the very first install), and never mid-game

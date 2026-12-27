@@ -101,6 +101,26 @@ details[open]>summary{margin-bottom:8px}
 #calcOut .bc small{font-size:13px}
 #calcOut .obarrow{font-size:18px;flex:none}
 #calcOut .lbl{font-size:13px;letter-spacing:.06em;text-transform:uppercase}
+/* dart boxes: solid like the board (treble red, double green, single white; bull red, outer bull green) */
+body .bc{border:0;background:#f7f4ec;color:#141414;box-shadow:inset 0 -4px 0 rgba(0,0,0,.18),0 6px 14px -8px rgba(0,0,0,.6)}
+body .bc small{color:#555;font-weight:800;letter-spacing:.02em}
+body .bc.t,body .bc.b50{background:#d7262b;color:#fff}body .bc.d,body .bc.b25{background:#12924a;color:#fff}
+body .bc.t small,body .bc.d small,body .bc.b small{color:rgba(255,255,255,.9)}
+:root[data-skin="board"] body .bc:not(.t):not(.d):not(.b){box-shadow:inset 0 0 0 2px rgba(0,0,0,.25),inset 0 -4px 0 rgba(0,0,0,.18)}
+/* bigger checkout under the scores: the boxes share the full width */
+body #outBig .obroute{gap:6px;flex-wrap:nowrap}
+body #outBig .bc{flex:1 1 0;min-width:0;max-width:34%;padding:12px 4px 11px;border-radius:14px}
+body #outBig .bc b{font-size:54px}
+body #outBig .bc small{font-size:14px}
+body #outBig .obarrow{font-size:18px;flex:none;align-self:center}
+body #outBig .obh b{font-size:17px}
+body #outBig .obalt{font-size:15px}
+/* the "Out" line on the player's card, as small solid tiles */
+body .pout{display:flex;flex-wrap:wrap;align-items:center;gap:3px;min-height:22px}
+body .pout .mcl{font:700 10px var(--body);color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-right:2px}
+body .pout .mc{font:800 14px/1 var(--display);font-style:normal;padding:3px 5px 2px;border-radius:6px;letter-spacing:.02em}
+body .pout .mc.t{background:#d7262b;color:#fff}body .pout .mc.d{background:#12924a;color:#fff}body .pout .mc.s{background:#f7f4ec;color:#141414}
+body .board.n3 .pout .mc{font-size:13px;padding:3px 5px 2px}
 /* Themes: Stage night (above) is the default; Classic board below. */
 :root[data-skin="board"]{--ring:var(--gold);--ok:#0e6b3c;--bg:#0d4a2b;--onbg:#f4ecd6;--panel:#f6efdc;--panel2:#eadfc2;--line:#cdbb8e;--fg:#1a1a17;--muted:#5f5a48;--red:#c3302a;--green:#13804a;--gold:#c3302a;--onacc:#ffffff;--onfg:#f6efdc;--warn:#b7791f;--bad:#b3261e;
   --glow:rgba(195,48,42,.4);--shadow:rgba(0,0,0,.35);--veil:rgba(5,30,17,.65);--surround:#141412;--bed1:#eadfc2;--bed2:#f6efdc;--bedline:#b9a676;--nums:#f4ecd6;--heat:195,48,42;--meta:#0d4a2b;color-scheme:light}
@@ -846,7 +866,7 @@ function outRoutes(rem,darts,k){k=k||3;if(rem<1||rem>170||darts<1)return[];
 /* ---------- checkout advice ---------- */
 const dartWords=d=>d.n===25?(d.m===2?"Bull (50)":"Outer bull (25)"):`${["","Single","Double","Treble"][d.m]} ${d.n}`;
 function bigChip(d){
-  if(d.n===25)return`<span class="bc b"><small>${d.m===2?"Bullseye":"Outer bull"}</small><b>${d.m===2?50:25}</b></span>`;
+  if(d.n===25)return`<span class="bc b ${d.m===2?"b50":"b25"}"><small>${d.m===2?"Bullseye":"Outer bull"}</small><b>${d.m===2?50:25}</b></span>`;
   return`<span class="bc ${d.m===3?"t":d.m===2?"d":""}"><small>${["","Single","Double","Treble"][d.m]}</small><b>${d.n}</b></span>`}
 // no finish with the darts in hand: the dart that leaves the easiest finish (big scores: just T20, or T19 to dodge a bogey number)
 function setupShot(rem,darts){
@@ -1421,7 +1441,7 @@ function render(){
       b.appendChild(el);return}
     const live=i===G.cur?p.rem-turnSum():p.rem,avg=p.legDarts?(p.legScored/p.legDarts*3).toFixed(1):"–";
     el.innerHTML=`<input id="pn${i}" aria-label="Player ${i+1} name" maxlength="16"><span class="rem">${live}</span>`+
-      `<span class="pout">${(()=>{if(G.din&&!p.inn)return"";const r=live<=170?outRoutes(live,i===G.cur?3-G.turn.length:3,1)[0]:null;return r?"Out: "+r.map(lab).join(" "):""})()}</span>`+
+      `<span class="pout">${(()=>{if(G.din&&!p.inn)return"";const r=live<=170?outRoutes(live,i===G.cur?3-G.turn.length:3,1)[0]:null;return r?`<span class="mcl">Out</span>${r.map(d=>`<i class="mc ${d.n===25?(d.m===2?"t":"d"):d.m===3?"t":d.m===2?"d":"s"}">${lab(d)}</i>`).join("")}`:""})()}</span>`+
       `<span class="pmeta"><span>Avg ${avg}</span><span>Last ${p.last===null?"–":esc(p.last)}</span></span>`+(G.hc&&G.hc[i]&&!G.prac?`<span class="pmeta"><span>Started on ${G.hc[i]}</span></span>`:"")+
       (G.din&&!p.inn?`<span class="pmeta"><span>Needs a double to start</span></span>`:"")+(p.bot?`<span class="cpu">${esc(botLabel(p))}</span>`:"")+legDots(p);
     const inp=el.querySelector("input");inp.value=p.name;inp.oninput=()=>{p.name=inp.value.trim()||`Player ${i+1}`;save();renderTurn();renderLog();renderStats()};
@@ -2159,7 +2179,7 @@ function renderApp(){
   $("#bkMsg").textContent=(last?`Last backup: ${new Date(last).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}. `:"No backup yet. ")+"A backup holds your match, practice sets and legs, player stats and settings, in one small file.";
 }
 $("#appBox").addEventListener("toggle",renderApp);
-const APP_VER="27 Dec 2026 · crowd, training plan, new look";
+const APP_VER="27 Dec 2026 · bigger solid checkouts";
 $("#appVer").textContent=`Version: ${APP_VER}`;
 // when a newer version has been fetched in the background, offer it straight away
 // only when an update replaces an older version (not the very first install), and never mid-game

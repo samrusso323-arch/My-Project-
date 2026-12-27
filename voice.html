@@ -51,6 +51,56 @@ body.tv .board.n3 .pc .rem{font-size:clamp(70px,min(18vw,26vh),220px)}
 body.tv .pc input{font-size:clamp(18px,3vw,34px)}
 body.tv .mscore .sc{font-size:clamp(48px,9vw,120px)}
 body.tv .crg th,body.tv .crg td{font-size:clamp(22px,4vw,48px)}
+/* ===== refresh: depth, rhythm and a stage-lit page ===== */
+:root{--r:18px;--edge:inset 0 1px 0 rgba(255,255,255,.07);--lift:0 12px 30px -16px rgba(0,0,0,.7)}
+:root[data-skin="board"]{--edge:inset 0 1px 0 rgba(255,255,255,.6);--lift:0 10px 24px -16px rgba(0,0,0,.5)}
+html,body{background:radial-gradient(1100px 560px at 50% -220px,color-mix(in srgb,var(--gold) 15%,transparent),transparent 70%) no-repeat,var(--bg)}
+.wrap{gap:14px;padding:14px 14px calc(28px + env(safe-area-inset-bottom))}
+header{padding:2px 0 4px}
+h1{display:flex;align-items:center;gap:10px;font-size:28px}
+h1 .logo{width:34px;height:34px;border-radius:9px;box-shadow:0 4px 14px -4px rgba(0,0,0,.6)}
+h1 span{color:var(--gold)}
+:root[data-skin="board"] h1 span{color:#f2c14e}
+.chipbtn{padding:8px 12px;font-size:13.5px;background:color-mix(in srgb,var(--panel) 85%,transparent);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.tabs,.games,.games2,.pcount,.match,.pc,.turn,.mic,details,.crg,.bcard,.pitem,.bar,.botbtn{border-radius:var(--r);background-color:var(--panel);background-image:linear-gradient(180deg,color-mix(in srgb,var(--panel) 88%,#fff 12%),var(--panel) 55%);box-shadow:var(--edge),var(--lift)}
+.outbig{border-radius:var(--r);box-shadow:var(--edge),var(--lift),0 0 0 4px color-mix(in srgb,var(--green) 14%,transparent)}
+.tabs button[aria-selected="true"],body .tabs button[aria-selected=true]{background:var(--gold)!important;color:var(--onacc)!important;box-shadow:0 6px 16px -8px var(--glow)}
+.games button.on,.pcount button.on,.games2 button.on{box-shadow:0 6px 16px -8px var(--glow)}
+.games2 button{font-size:14.5px}
+.botbtn{border:1.5px solid color-mix(in srgb,var(--gold) 70%,transparent);font-size:17px;min-height:52px}
+/* player cards */
+.pc{padding:11px 12px 13px}
+.pc input{font-weight:700}
+.pc.on{box-shadow:inset 0 0 0 2px var(--ring,var(--gold)),0 0 30px var(--glow),var(--lift);background-image:linear-gradient(180deg,color-mix(in srgb,var(--gold) 12%,var(--panel)),var(--panel) 65%)}
+.rem{text-shadow:0 2px 0 rgba(0,0,0,.18)}
+/* this turn and the dart pad */
+.slot{border-radius:12px}
+.mult button{border-radius:12px;min-height:48px}
+.nums{gap:7px}
+.nums button{border-radius:12px;min-height:54px;background-image:linear-gradient(180deg,color-mix(in srgb,var(--panel2) 82%,#fff 18%),var(--panel2));box-shadow:var(--edge),0 3px 0 color-mix(in srgb,var(--panel2) 55%,#000 45%);transition:transform .06s,box-shadow .06s}
+.nums button:active{transform:translateY(2px);box-shadow:var(--edge),0 1px 0 color-mix(in srgb,var(--panel2) 55%,#000 45%)}
+.quick button{border-radius:12px}
+/* the mic breathes while it listens */
+@media (prefers-reduced-motion:no-preference){@keyframes micring{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--green) 55%,transparent),0 6px 18px var(--shadow)}100%{box-shadow:0 0 0 20px transparent,0 6px 18px var(--shadow)}}.micbtn.on{animation:micring 1.8s ease-out infinite}}
+/* sections: a proper header with a chevron */
+details{padding:14px 16px}
+summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px;font:700 16.5px var(--body);min-height:26px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";flex:none;width:9px;height:9px;margin:0 4px 4px 0;border-right:2.5px solid var(--muted);border-bottom:2.5px solid var(--muted);transform:rotate(45deg);transition:transform .2s}
+details[open]>summary::after{transform:rotate(225deg);margin-bottom:-4px}
+details[open]>summary{margin-bottom:8px}
+/* checkout calculator: bigger */
+#calcBox summary{font-size:18px}
+#calcBox #calcIn{font:800 46px/1 var(--display)!important;text-align:center;padding:10px 12px;letter-spacing:.02em;min-height:68px}
+#calcBox #calcDarts,#calcBox #favSel{font-size:17px;min-height:50px}
+#calcOut>div{background:var(--panel2);border-radius:16px;padding:12px;margin-top:12px}
+#calcOut>div:first-child{box-shadow:inset 0 0 0 2px var(--green)}
+#calcOut .obroute{gap:6px;flex-wrap:nowrap}
+#calcOut .bc{flex:1 1 0;min-width:0;padding:10px 4px 9px;border-radius:14px}
+#calcOut .bc b{font-size:46px}
+#calcOut .bc small{font-size:13px}
+#calcOut .obarrow{font-size:18px;flex:none}
+#calcOut .lbl{font-size:13px;letter-spacing:.06em;text-transform:uppercase}
 /* Themes: Stage night (above) is the default; Classic board below. */
 :root[data-skin="board"]{--ring:var(--gold);--ok:#0e6b3c;--bg:#0d4a2b;--onbg:#f4ecd6;--panel:#f6efdc;--panel2:#eadfc2;--line:#cdbb8e;--fg:#1a1a17;--muted:#5f5a48;--red:#c3302a;--green:#13804a;--gold:#c3302a;--onacc:#ffffff;--onfg:#f6efdc;--warn:#b7791f;--bad:#b3261e;
   --glow:rgba(195,48,42,.4);--shadow:rgba(0,0,0,.35);--veil:rgba(5,30,17,.65);--surround:#141412;--bed1:#eadfc2;--bed2:#f6efdc;--bedline:#b9a676;--nums:#f4ecd6;--heat:195,48,42;--meta:#0d4a2b;color-scheme:light}
@@ -72,7 +122,7 @@ h1{margin:0;font:800 26px/1 var(--display);letter-spacing:.03em;text-transform:u
 .confirm{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--gold);border-radius:12px;padding:10px 12px;font-size:15px}
 </style>
 <header>
-  <h1>Oche Caller</h1>
+  <h1><img class="logo" src="icon-192.png" alt="">Oche <span>Caller</span></h1>
   <div style="display:flex;gap:6px">
     <button class="chipbtn" id="skinBtn" type="button" aria-label="Change colour theme">Theme</button>
     <button class="chipbtn only-match" id="namesBtn" type="button">Names</button>
@@ -115,7 +165,7 @@ body.alt .gopts{grid-template-columns:1fr}
 .pcount button.on{background:var(--gold);color:var(--onacc)}
 </style>
 <div class="pcount only-match" role="group" aria-label="Number of players"><span>Players</span><button type="button" data-n="1">1</button><button type="button" data-n="2">2</button><button type="button" data-n="3">3</button><button type="button" data-n="4">4</button></div>
-<div class="btnrow only-match" style="margin:0"><button type="button" id="botBtn" class="botbtn">Play the computer</button></div>
+<div class="btnrow only-match" style="margin:0"><button type="button" id="botBtn" class="botbtn">Play the computer</button><button type="button" id="planBtn" class="botbtn">Training plan</button></div>
 <style>
 .botbtn{width:100%;min-height:50px;border-radius:12px;border:1.5px solid var(--gold);background:var(--panel);color:var(--fg);font:800 18px var(--display);letter-spacing:.04em;text-transform:uppercase}
 #botPicker{display:flex;flex-direction:column;gap:10px}
@@ -129,6 +179,27 @@ body.alt .gopts{grid-template-columns:1fr}
 .bcard .bnum{font:600 13px var(--body);color:var(--muted)}
 .bcard button{min-height:46px;border-radius:10px;border:0;background:var(--gold);color:var(--onacc);font:700 16px var(--body)}
 </style>
+<style>
+#planBox{display:flex;flex-direction:column;gap:10px}
+.phead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.phead select{background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:9px 10px;font:600 15px var(--body)}
+.pitem{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:12px}
+.pitem .pnum{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--panel2);font:800 24px var(--display);color:var(--gold)}
+.pitem.done .pnum{background:var(--green);color:#fff}
+.pitem b{font:800 20px/1.15 var(--display);letter-spacing:.02em;text-transform:uppercase}
+.pitem p{margin:4px 0 6px;font:500 14px/1.4 var(--body);color:var(--muted)}
+.pres{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.pres span{font:700 12px var(--body);padding:4px 9px;border-radius:999px;background:var(--panel2)}
+.pres .now{color:var(--fg)}.pres .up{color:var(--green)}.pres .down{color:var(--bad)}
+.pitem button{min-height:44px;width:100%;border-radius:10px;border:0;background:var(--gold);color:var(--onacc);font:700 16px var(--body)}
+.pitem.done button{background:var(--panel2);color:var(--fg);border:1px solid var(--line)}
+</style>
+<section class="only-match" id="planBox" hidden aria-label="Training plan">
+  <div class="phead"><b style="font:800 22px var(--display);text-transform:uppercase;letter-spacing:.03em">Training plan</b><select id="planWho" aria-label="Whose plan"></select></div>
+  <p class="tip" id="planHead" style="margin:0"></p>
+  <div id="planList" style="display:flex;flex-direction:column;gap:10px"></div>
+  <div class="btnrow"><button type="button" id="planNew">Make a new plan from my latest stats</button></div>
+  <p class="tip" style="margin:0">Picked from your saved stats: the more you play, the sharper it gets. Each session shows your number before and after.</p>
+</section>
 <section class="only-match" id="botPicker" hidden aria-label="Computer opponents"><p class="tip" style="margin:0">Pick who you'd like to play. Each one has their own strengths, and they call their scores out loud.</p><div id="botCards" style="display:flex;flex-direction:column;gap:10px"></div></section>
 <div class="gopts only-match">
   <select id="outSel" aria-label="Finish"><option value="double">Double out</option><option value="single">Straight out</option><option value="dido">Double in, double out</option></select>
@@ -403,7 +474,7 @@ summary{cursor:pointer;font:600 15px var(--body)}
   <summary>Checkout calculator</summary>
   <div class="set">
     <label class="lbl" for="calcIn">Score left</label>
-    <input id="calcIn" type="number" inputmode="numeric" min="2" max="170" value="57" style="width:100%;background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:10px;font:700 18px var(--mono)">
+    <input id="calcIn" type="number" inputmode="numeric" min="2" max="170" value="57" style="width:100%;background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:10px;">
     <label class="lbl" for="calcDarts">Darts in hand</label>
     <select id="calcDarts"><option value="3">3 darts</option><option value="2">2 darts</option><option value="1">1 dart</option></select>
     <label class="lbl" for="favSel">Favourite double</label>
@@ -531,7 +602,7 @@ summary{cursor:pointer;font:600 15px var(--body)}
   #cpVs .who{display:block;font:600 11px var(--body);color:var(--muted)}
   </style>
   <div class="cpbar"><select id="cpSel" aria-label="Player"></select>
-    <select id="cgSel" aria-label="Game"><option value="x01">All 01 games</option><option value="g101">101</option><option value="g301">301</option><option value="g501">501</option><option value="g701">701</option><option value="g1001">1001</option><option value="cricket">Cricket</option><option value="killer">Killer</option><option value="shanghai">Shanghai</option><option value="ct">Checkout trainer</option><option value="c121">121</option><option value="c40">Catch 40</option><option value="bobs">Bob's 27</option><option value="atc">Round the Clock</option><option value="halve">Halve-It</option></select></div>
+    <select id="cgSel" aria-label="Game"><option value="x01">All 01 games</option><option value="g101">101</option><option value="g301">301</option><option value="g501">501</option><option value="g701">701</option><option value="g1001">1001</option><option value="cricket">Cricket</option><option value="killer">Killer</option><option value="shanghai">Shanghai</option><option value="ct">Checkout trainer</option><option value="c121">121</option><option value="c40">Catch 40</option><option value="bobs">Bob's 27</option><option value="atc">Round the Clock</option><option value="halve">Halve-It</option><option value="dd">Doubles drill</option><option value="sd">Scoring drill</option></select></div>
   <div class="cpbar" style="grid-template-columns:1fr"><select id="cvSel" aria-label="Against"><option value="">Against everyone</option></select></div>
   <div class="tiles" id="cpTiles"></div>
   <p id="cpWeek"></p>
@@ -583,6 +654,8 @@ summary{cursor:pointer;font:600 15px var(--body)}
     <select id="voiceSel"></select>
     <label class="lbl" for="callMode">Call out scores</label>
     <select id="callMode"><option value="all">Every score (like a real caller)</option><option value="ton">Only 100 and over</option><option value="off">Off</option></select>
+    <label class="lbl" for="crowdOn">Crowd reactions (180s, 140+, checkouts)</label>
+    <input type="checkbox" id="crowdOn" checked>
     <label class="lbl" for="callOn">Also say what's left to check out</label>
     <input type="checkbox" id="callOn" checked>
     <label class="lbl" for="engSel">Listener</label>
@@ -888,20 +961,26 @@ const scoreKey=(v,bust)=>bust?"bust":v===0?"noscore":v>0&&v<=180?"n"+v:null;
 const numKeys=n=>n>=1&&n<=180?["n"+n]:n>180&&n<=1001?(n%100?[`c${n-n%100}`,`a${n%100}`]:[`c${n}`]).map(k=>k==="c100"?null:k):[];
 // calls are queued so they always play in the order they happened
 let clQ=Promise.resolve();
-function callOut(keys,fallback){clQ=clQ.then(()=>callNow(keys,fallback)).catch(()=>{});return clQ}
-async function callNow(keys,fallback){
-  keys=(keys||[]).filter(Boolean);if(window.__calls)window.__calls.push(keys.join(" ")||"(phone) "+fallback);
-  if(usePhoneVoice()||!keys.length){if(fallback)say(fallback,true,true);return}
-  if(!(await clLoad())||!keys.every(k=>CL.idx[k])){if(fallback)say(fallback,true,true);return}
+function callOut(keys,fallback,fx){clQ=clQ.then(()=>callNow(keys,fallback,fx)).catch(()=>{});return clQ}
+let clFx=null;
+async function callNow(keys,fallback,fx){
+  keys=(keys||[]).filter(Boolean);fx=fx&&P.crowd!==false?fx:null;if(!keys.length&&!fallback&&!fx)return;
+  if(window.__calls)window.__calls.push((keys.join(" ")||(fallback?"(phone) "+fallback:""))+(fx?" +"+fx:""));
+  const ok=await clLoad();let ctx=null;
+  try{ctx=clCtx();if(ctx.state!=="running")await ctx.resume().catch(()=>{})}catch(e){ctx=null}
+  const clips=ok&&ctx&&!usePhoneVoice()&&keys.length&&keys.every(k=>CL.idx[k]);
+  let t=ctx?Math.max(ctx.currentTime+.05,clT):0,end=t;
   try{
-    const ctx=clCtx();if(ctx.state!=="running")await ctx.resume().catch(()=>{});
-    const bufs=[];for(const k of keys)bufs.push(await clBuf(ctx,k));
-    if(!clOut||clOut.context!==ctx){const g=ctx.createGain(),c=ctx.createDynamicsCompressor();g.gain.value=1.8;c.threshold.value=-10;c.ratio.value=8;g.connect(c);c.connect(ctx.destination);clOut=g}
-    let t=Math.max(ctx.currentTime+.05,clT);           // queue after anything still playing
-    bufs.forEach((b,i)=>{const s=ctx.createBufferSource();s.buffer=b;s.connect(clOut);s.start(t);t+=b.duration+(/^a\d/.test(keys[i+1]||"")?.02:.1)});
-    clT=t;speaking=true;clearTimeout(quiet);clearTimeout(clEndT);   // the listener ignores the caller's own voice
-    clEndT=setTimeout(()=>{speaking=false;setTimeout(()=>{consumed=norm(lastFull)},350)},(t-ctx.currentTime)*1000+250);
+    // the crowd goes up just before the caller, underneath him
+    if(fx&&ok&&ctx&&CL.idx[fx]){const b=await clBuf(ctx,fx);if(b){if(!clFx||clFx.context!==ctx){clFx=ctx.createGain();clFx.gain.value=.9;clFx.connect(ctx.destination)}
+      const s=ctx.createBufferSource(),st=Math.max(ctx.currentTime+.02,t-.15);s.buffer=b;s.connect(clFx);s.start(st);end=Math.max(end,st+b.duration)}}
+    if(clips){const bufs=[];for(const k of keys)bufs.push(await clBuf(ctx,k));
+      if(!clOut||clOut.context!==ctx){const g=ctx.createGain(),c=ctx.createDynamicsCompressor();g.gain.value=1.8;c.threshold.value=-10;c.ratio.value=8;g.connect(c);c.connect(ctx.destination);clOut=g}
+      bufs.forEach((b,i)=>{const s=ctx.createBufferSource();s.buffer=b;s.connect(clOut);s.start(t);t+=b.duration+(/^a\d/.test(keys[i+1]||"")?.02:.1)});clT=t;end=Math.max(end,t)}
+    else if(keys.length&&fallback)say(fallback,true,true);
   }catch(e){if(fallback)say(fallback,true,true)}
+  if(ctx&&end>ctx.currentTime+.05){speaking=true;clearTimeout(quiet);clearTimeout(clEndT);   // the listener ignores the caller and the crowd
+    clEndT=setTimeout(()=>{speaking=false;setTimeout(()=>{consumed=norm(lastFull)},350)},(end-ctx.currentTime)*1000+250)}
 }
 // the first tap anywhere wakes the page's audio (iPhones need a tap) and fetches the recordings
 addEventListener("pointerdown",()=>{try{const c=clCtx();c.resume();const s=c.createBufferSource();s.buffer=c.createBuffer(1,1,22050);s.connect(c.destination);s.start()}catch(e){}clLoad()},{once:true,passive:true});
@@ -949,10 +1028,11 @@ function endTurn(bust,why){
   if(req.rem<=170&&outRoutes(req.rem,3,1).length)line+=G.players.length>1?` ${req.name}, you require ${words(req.rem)}.`:` You require ${words(req.rem)}.`;
   if(p.bot&&!G.prac){botCall(p,bust?"bust":total);return}
   if(!bust&&total>=140)flash(String(total),total===180?`${p.name}: maximum!`:`${p.name}: ton-forty plus`);
-  const who=G.players.length>1?`${p.name}, `:"";
+  const who=G.players.length>1?`${p.name}, `:"",fx=!bust&&total===180?"fx_180":!bust&&total>=140?"fx_ton":null;
   if(callMode()==="all"||(callMode()==="ton"&&!bust&&total>=100)){
     const keys=[scoreKey(total,bust)],needLine=P.call&&req.rem<=170&&req.rem>1&&outRoutes(req.rem,3,1).length;if(needLine)keys.push("req","n"+req.rem);
-    callOut(keys,who+(P.call?line:(bust?"bust.":total===0?"no score.":words(total)+(total>=100?"!":"."))))}
+    callOut(keys,who+(P.call?line:(bust?"bust.":total===0?"no score.":words(total)+(total>=100?"!":"."))),fx)}
+  else if(fx)callOut([],null,fx);
 }
 function winLeg(){
   const p=G.players[G.cur],total=turnSum(),n=G.turn.length,dartsTxt=G.turn.map(slotLab).join(", ");
@@ -977,7 +1057,7 @@ function newGame(){
 }
 // anything that starts a new game asks first once darts have been thrown
 let pending=null;
-function askNew(text,fn){const had=gameStarted();if(had)snap("the new game (your last game comes back)");G.tour=null;fn();newGame();
+function askNew(text,fn){const had=gameStarted();if(had)snap("the new game (your last game comes back)");G.tour=null;G.planItem=null;fn();newGame();
   if(had)result(`New game of ${gameName()} started. Say "undo" or tap Undo to get the last game back.`,"ok")}
 $("#confirmYes").onclick=()=>{const f=pending;pending=null;if(f)f();newGame()};
 $("#confirmNo").onclick=()=>{pending=null;$("#confirmBar").hidden=true;syncControls()};
@@ -1005,7 +1085,7 @@ function showWin(p,total,dartsTxt,aw){
   $("#winScore").textContent=matchLine()||`${G.start} · ${G.out==="double"?"double out":"straight out"}`;
   $("#winNext").textContent=match?"New game":aw.setWon?"Next set":"Next leg";$("#winShare").hidden=!match;
   $("#winBox").hidden=false;$("#winNext").focus();confetti();
-  if(callMode()!=="off")callOut([`gs_${match&&G.bestOf>1?"match":aw.setWon?"set":"leg"}`],`Game shot, and the ${match&&G.bestOf>1?"match":aw.setWon?"set":"leg"}!`);
+  callOut(callMode()!=="off"?[`gs_${match&&G.bestOf>1?"match":aw.setWon?"set":"leg"}`]:[],callMode()!=="off"?`Game shot, and the ${match&&G.bestOf>1?"match":aw.setWon?"set":"leg"}!`:null,"fx_out");
   result(`${p.name} checked out ${total}!`,"ok");
 }
 $("#winNext").onclick=()=>{
@@ -1820,7 +1900,7 @@ function finishAlt(w){
   $("#winScore").textContent=matchLine()||(G.players.length>1?G.players.map(q=>`${q.name} ${E.big(q)}`).join(" · "):"");
   $("#winNext").textContent=match?"New game":aw.setWon?"Next set":"Next leg";$("#winShare").hidden=!match;
   $("#winBox").hidden=false;$("#winNext").focus();confetti();
-  if(callMode()!=="off")callOut([match&&G.bestOf>1?"gs_match":aw.setWon?"gs_set":"gs_game"],`Game shot, and the ${match&&G.bestOf>1?"match":aw.setWon?"set":"game"}!`);
+  callOut(callMode()!=="off"?[match&&G.bestOf>1?"gs_match":aw.setWon?"gs_set":"gs_game"]:[],callMode()!=="off"?`Game shot, and the ${match&&G.bestOf>1?"match":aw.setWon?"set":"game"}!`:null,"fx_out");
   result(`${p.name} wins ${E.name}!`,"ok");
 }
 function altCard(p,i){const E=K[kind()],m=E.meta(p);void i;
@@ -1882,7 +1962,7 @@ function recordLeg(){
     return r});
   const prev=H.legs.filter(r=>!(r.mid===G.mid&&r.li===li));
   H.legs=prev.concat(recs);saveHist(H);
-  checkPBs(prev,recs);
+  checkPBs(prev,recs);planHook(recs);
 }
 /* personal bests: compared with everything saved before this leg, for humans with at least 3 earlier legs of that game */
 function pbList(prev,r){
@@ -2063,6 +2143,7 @@ document.addEventListener("visibilitychange",keepAwake);
 addEventListener("pointerdown",()=>{if(!wl)keepAwake()},{passive:true});
 $("#awakeOn").checked=P.awake!==false;$("#awakeOn").onchange=e=>{P.awake=e.target.checked;save();keepAwake();
   result(P.awake?("wakeLock" in navigator?"The screen stays on while the app is open.":"This phone can't keep the screen on from a web page. Update iOS, or set Auto-Lock to Never in Settings."):"The screen can turn off as normal.","ok")};
+$("#crowdOn").checked=P.crowd!==false;$("#crowdOn").onchange=e=>{P.crowd=e.target.checked;save();if(P.crowd)callOut([],null,"fx_ton")};
 $("#callMode").value=callMode();$("#callMode").onchange=e=>{P.callMode=e.target.value;save();if(P.callMode!=="off")say(P.callMode==="all"?"Sixty. One hundred and forty. Every score gets called.":"One hundred and eighty! Only the big ones get called.",true,true);else try{speechSynthesis.cancel()}catch(_){}};
 keepAwake();
 
@@ -2078,7 +2159,7 @@ function renderApp(){
   $("#bkMsg").textContent=(last?`Last backup: ${new Date(last).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}. `:"No backup yet. ")+"A backup holds your match, practice sets and legs, player stats and settings, in one small file.";
 }
 $("#appBox").addEventListener("toggle",renderApp);
-const APP_VER="22 Dec 2026 · stats against each opponent";
+const APP_VER="27 Dec 2026 · crowd, training plan, new look";
 $("#appVer").textContent=`Version: ${APP_VER}`;
 // when a newer version has been fetched in the background, offer it straight away
 // only when an update replaces an older version (not the very first install), and never mid-game
@@ -2159,9 +2240,10 @@ const botLabel=p=>{const B=botProfile(p);return BOTS[p.bot]?B.style:`Computer ·
 function botCall(p,v,extraTxt){
   const bust=v==="bust",line=extraTxt||(bust?"Bust.":v===180?"One hundred and eighty!":v===0?"No score.":words(v)+".");
   flash(bust?"BUST":String(v),p.name);
-  if(callMode()==="off")return;
+  const fx=!bust&&v===180?"fx_180":!bust&&typeof v==="number"&&v>=140?"fx_ton":null;
+  if(callMode()==="off"){if(fx)callOut([],null,fx);return}
   const id=BOTS[p.bot]?p.bot:null;
-  callOut(id?["b_"+id,extraTxt?null:scoreKey(bust?0:v,bust)]:[],`${p.name}, ${line}`);
+  callOut(id?["b_"+id,extraTxt?null:scoreKey(bust?0:v,bust)]:[],`${p.name}, ${line}`,fx);
 }
 const meter=n=>`<span class="mtr" aria-label="${n} out of 5">${[1,2,3,4,5].map(k=>`<i class="${k<=n?"on":""}"></i>`).join("")}</span>`;
 function renderBotPicker(){
@@ -2179,8 +2261,127 @@ function playBot(id){const B=BOTS[id];if(!B)return;
   result(`${myName} v ${B.name} (${B.style.toLowerCase()}). ${myName} throws first. Game on!`,"ok");
   callOut(["b_"+id,"gameon"],`${B.name}. Game on!`);
 }
-$("#botBtn").onclick=()=>{const b=$("#botPicker"),open=b.hidden;b.hidden=!open;$("#botBtn").textContent=open?"Close the computer list":"Play the computer";if(open){renderBotPicker();b.scrollIntoView({behavior:"smooth",block:"start"})}};
+$("#botBtn").onclick=()=>{const b=$("#botPicker"),open=b.hidden;b.hidden=!open;$("#botBtn").textContent=open?"Close the computer list":"Play the computer";if(open){$("#planBox").hidden=true;$("#planBtn").textContent="Training plan";renderBotPicker();b.scrollIntoView({behavior:"smooth",block:"start"})}};
 $("#botCards").addEventListener("click",e=>{const b=e.target.closest("button[data-bot]");if(b)playBot(b.dataset.bot)});
+
+/* ---------- training drills ---------- */
+const dName=n=>n===25?"the bull":"double "+n,dShort=n=>n===25?"Bull":"D"+n;
+K.dd={name:"Doubles drill",rules:"Thirty darts at one double. Count how many you hit. Any other number is a miss.",
+  init(p){const c=G.drill||{};p.dt=c.n||16;p.dmax=c.darts||30;p.dh=0;p.dn=0;p.done=false},
+  dart(p,d){dblChance(p,p.dt===25?50:p.dt*2,d);p.dn++;if(d.m===2&&d.n===p.dt)p.dh++;if(p.dn>=p.dmax){p.done=true;return{end:true}}},
+  done:p=>p.done,
+  endTurn(p){const h=G.turn.filter(d=>d.m===2&&d.n===p.dt).length;return{score:`${h} hit`,lf:`${p.dh}/${p.dn}`}},
+  final(){let w=0;G.players.forEach((q,i)=>{if(q.dh>G.players[w].dh)w=i});return w},
+  status:p=>p.done?`${p.name} hit ${p.dh} of ${p.dn}`:`${p.name}: ${p.dh} hit, ${p.dmax-p.dn} darts left at ${dName(p.dt)}`,
+  big:p=>p.dh,label:p=>p.done?"Finished":`Aim: ${dShort(p.dt)} · ${p.dmax-p.dn} darts left`,meta:p=>[`Hit rate ${pctS(p.dh,p.dn)}`,`Darts ${p.dn}/${p.dmax}`],
+  aim:p=>({d:{n:p.dt,m:2},hit:{n:p.dt,m:2},hitLabel:dShort(p.dt),head:`${dName(p.dt)}, dart ${p.dn+1} of ${p.dmax}`,text:`${p.dh} hit so far (${pctS(p.dh,p.dn)}).`}),
+  lead:()=>leadBy(G.players,p=>p.dh," hits"),
+  stats:{head:["Hits","Rate","Darts","Legs"],row:p=>[p.dh,pctS(p.dh,p.dn),p.dn,p.legs]},
+  legTxt:p=>`${p.dh}/${p.dn} at ${dShort(p.dt)}`,
+  win:p=>({out:`${p.dh}/${p.dn}`,sub:`hits at ${dName(p.dt)}`,labels:["Hit rate","Target","Darts"],vals:[pctS(p.dh,p.dn),dShort(p.dt),p.dn]}),
+  rec:p=>({hits:p.dh,n:p.dn,tg:p.dt,score:p.dn?Math.round(p.dh/p.dn*100):0}),pb:{f:r=>r.score,label:"doubles drill hit rate",fmt:v=>v+"%"},
+  career(rs,won){void won;const by={};rs.forEach(r=>{const x=by[r.tg]||(by[r.tg]=[0,0]);x[0]+=r.hits;x[1]+=r.n});
+    return{tiles:[[pctS(sumF(rs,"hits"),sumF(rs,"n")),"All drills"],...Object.entries(by).sort((a,b)=>b[1][1]-a[1][1]).slice(0,5).map(([n,[h,d]])=>[pctS(h,d),`${dShort(+n)} (${d} darts)`])],
+      series:rs.map(r=>({v:r.score,r})),title:"Doubles drill hit rate (%)",fmt:v=>Math.round(v)+"%"}}};
+K.sd={name:"Scoring drill",rules:"Ten visits at treble 20. Every point counts, so it shows your scoring power without the checkout.",
+  init(p){const c=G.drill||{};p.vt=c.visits||10;p.sv=0;p.sp=0;p.tt=0;p.done=false;p.hiV=0},
+  dart(p,d){p.sp+=val(d);if(d.m===3&&d.n===20)p.tt++},
+  done:p=>p.done,
+  endTurn(p){const v=G.turn.reduce((a,d)=>a+val(d),0);p.sv++;p.hiV=Math.max(p.hiV,v);if(p.sv>=p.vt)p.done=true;return{score:`+${v}`,lf:`avg ${(p.sp/p.sv).toFixed(1)}`}},
+  final(){let w=0;G.players.forEach((q,i)=>{if(q.sp>G.players[w].sp)w=i});return w},
+  status:p=>p.done?`${p.name} averaged ${(p.sp/p.vt).toFixed(1)}`:`${p.name}: visit ${p.sv+1} of ${p.vt}`,
+  big:p=>p.sv?(p.sp/p.sv).toFixed(1):"–",label:p=>p.done?"Finished":`Aim: T20 · visit ${p.sv+1} of ${p.vt}`,meta:p=>[`Points ${p.sp}`,`T20s ${p.tt}`],
+  aim:p=>({d:{n:20,m:3},head:`visit ${p.sv+1} of ${p.vt}`,text:`Average so far ${p.sv?(p.sp/p.sv).toFixed(1):"–"} · best visit ${p.hiV||"–"} · T20s ${p.tt}`}),
+  lead:()=>leadBy(G.players,p=>p.sp," points"),
+  stats:{head:["Avg","Best visit","T20s","Legs"],row:p=>[p.sv?(p.sp/p.sv).toFixed(1):"–",p.hiV,p.tt,p.legs]},
+  legTxt:p=>`avg ${(p.sp/Math.max(1,p.sv)).toFixed(1)}`,
+  win:p=>({out:(p.sp/Math.max(1,p.sv)).toFixed(1),sub:"3-dart average over 10 visits",labels:["Best visit","T20s","Points"],vals:[p.hiV,p.tt,p.sp]}),
+  rec:p=>({score:+(p.sp/Math.max(1,p.sv)).toFixed(1),pts:p.sp,t20:p.tt,best:p.hiV}),pb:{f:r=>r.score,label:"scoring drill average",fmt:v=>v.toFixed(1)},
+  career(rs,won){void won;const n=rs.length;return{tiles:[[n?f1(sumF(rs,"score")/n):"–","Avg"],[n?Math.max(...rs.map(r=>r.score)).toFixed(1):"–","Best session"],[n?Math.max(...rs.map(r=>r.best||0)):"–","Best visit"],[sumF(rs,"darts")?pctS(sumF(rs,"t20"),sumF(rs,"darts")):"–","T20 rate"]],
+    series:rs.map(r=>({v:r.score,r})),title:"Scoring drill average",fmt:v=>v.toFixed(1)}}};
+KIND_NAME.dd=K.dd.name;KIND_NAME.sd=K.sd.name;
+
+/* ---------- training plan ----------
+   Four sessions picked from your saved stats: a scoring warm-up, your weakest double, the checkouts you
+   miss most, and a match against a computer just above your level. Each one shows why it was picked,
+   your number before, and your number after you play it. */
+function planFor(name){
+  const H=loadHist().legs.filter(r=>nkey(r.name)===nkey(name)&&!r.bot),x=H.filter(r=>r.k==="x01");
+  const avg=x.length&&sumF(x,"darts")?sumF(x,"pts")/sumF(x,"darts")*3:null,items=[];
+  // 1 scoring
+  const sdPrev=H.filter(r=>r.k==="sd"),sdBase=sdPrev.length?sumF(sdPrev,"score")/sdPrev.length:avg;
+  items.push({kind:"sd",cfg:{n:20,visits:10},title:"Scoring warm-up: 10 visits at treble 20",
+    why:avg?`Your 3-dart average in matches is ${avg.toFixed(1)}. Beat it here, where there's no checkout to slow you down.`:"Get the arm going and set a scoring baseline.",base:sdBase!=null?+sdBase.toFixed(1):null,unit:"avg"});
+  // 2 doubles: the weakest one you use (8+ goes), else the one you use most, else D16
+  const ds=Object.entries(doublesOf(H)).map(([n,[a,h]])=>({n:+n,a,h,r:h/a}));
+  const used=ds.filter(d=>d.a>=8).sort((a,b)=>a.r-b.r),most=ds.slice().sort((a,b)=>b.a-a.a)[0];
+  const tg=used[0]?used[0].n:most?most.n:16,ddPrev=H.filter(r=>r.k==="dd"&&r.tg===tg),info=ds.find(d=>d.n===tg);
+  const ddBase=ddPrev.length?Math.round(sumF(ddPrev,"hits")/sumF(ddPrev,"n")*100):info&&info.a?Math.round(info.r*100):null;
+  items.push({kind:"dd",cfg:{n:tg,darts:30},title:`Doubles: 30 darts at ${dName(tg)}`,
+    why:used[0]?`${dShort(tg)} is your weakest double: ${used[0].h} hit from ${used[0].a} goes (${Math.round(used[0].r*100)}%).`:most?`${dShort(tg)} is the double you go for most. Make it reliable.`:"Double 16 is the classic finishing double: it splits nicely to 8, 4 and 2.",base:ddBase,unit:"%"});
+  // 3 checkouts: Catch 40 if 61–100 finishes are the weak spot, else the checkout trainer
+  const att=H.filter(r=>r.k==="ct"||r.k==="c40").flatMap(r=>r.att||[]),band=(lo,hi)=>{const a=att.filter(t=>t[0]>=lo&&t[0]<=hi);return a.length>=5?a.filter(t=>t[1]).length/a.length:null};
+  const low=band(61,100),high=band(101,170),dd=sumF(x,"dd"),co=dd?sumF(x,"won")/dd:null;
+  const useC40=low!=null&&(high==null||low<=high);
+  const ctPrev=H.filter(r=>r.k===(useC40?"c40":"ct")),ctBase=ctPrev.length?Math.round(sumF(ctPrev,"ok")/sumF(ctPrev,"n")*100):co!=null?Math.round(co*100):null;
+  items.push(useC40?{kind:"c40",title:"Checkouts: Catch 40 (61 to 100)",why:`You check out ${Math.round(low*100)}% of finishes from 61 to 100. These come up every leg.`,base:ctBase,unit:"%"}
+    :{kind:"ct",title:"Checkouts: 10 finishes from 61 to 170",why:co!=null?`Your match checkout rate is ${Math.round(co*100)}%. Practise turning big leftovers into finishes.`:"Practise the finishes you'll leave in real legs.",base:ctBase,unit:"%"});
+  // 4 a match under a bit of pressure: the first character better than you
+  const lvl=avg||40,bot=BOT_ORDER.find(id=>BOTS[id].avg>=lvl+3)||"prof",vsPrev=H.filter(r=>r.k==="x01"&&r.np===2);void vsPrev;
+  items.push({kind:"x01",cfg:{bot,start:501,legs:2},title:`Pressure: beat ${BOTS[bot].name}, first to 2 legs`,
+    why:`${BOTS[bot].name} averages about ${BOTS[bot].avg}${avg?`, a bit above your ${avg.toFixed(1)}`:""}. Finish your doubles when it matters.`,base:null,unit:"win"});
+  return{id:uid(),name,at:Date.now(),items};
+}
+function planResult(it,r){
+  if(it.kind==="sd")return{v:r.score,txt:`average ${r.score.toFixed(1)}`};
+  if(it.kind==="dd")return{v:r.score,txt:`${r.hits}/${r.n} hit (${r.score}%)`};
+  if(it.kind==="ct"||it.kind==="c40")return{v:r.n?Math.round(r.ok/r.n*100):0,txt:it.kind==="c40"?`${r.score} points, ${r.ok}/${r.n} checked`:`${r.ok}/${r.n} checked`};
+  return null}
+function planHook(recs){
+  const P2=P.plan;if(!G.planItem||!P2||G.planItem.id!==P2.id)return;const it=P2.items[G.planItem.i];if(!it||it.done)return;
+  const me=recs.find(r=>nkey(r.name)===nkey(P2.name));if(!me)return;
+  let res;
+  if(it.kind==="x01"){const w=matchWinner();if(!w)return;const won=nkey(w.name)===nkey(P2.name),a=G.players[0].legs,b=G.players[1]?G.players[1].legs:0;res={v:won?1:0,txt:`${won?"Won":"Lost"} ${a}–${b}`}}
+  else res=planResult(it,me);
+  if(!res)return;
+  it.done=Date.now();it.res=res;save();
+  const better=it.base!=null&&it.unit!=="win"?res.v-it.base:null;
+  setTimeout(()=>{flash("✓",`Training: ${it.title.split(":")[0]} done`);result(`Training plan: ${it.title.split(":")[0]} done, ${res.txt}`+(better!=null?` (${better>=0?"up":"down"} ${Math.abs(better).toFixed(it.unit==="avg"?1:0)}${it.unit==="%"?" points":""} on before).`:".")+` ${P2.items.filter(x=>x.done).length} of ${P2.items.length} done.`,"ok")},1200);
+  G.planItem=null;
+}
+function planWho(){const ps=G.players.filter(q=>!q.bot);return(P.plan&&P.plan.name)||(ps[0]?ps[0].name:"Player 1")}
+function renderPlan(){
+  const box=$("#planBox");if(box.hidden)return;
+  const names=new Set();loadHist().legs.filter(r=>!r.bot).forEach(r=>names.add(r.name));G.players.filter(q=>!q.bot).forEach(q=>names.add(q.name));
+  const who=$("#planWho"),cur=P.plan?P.plan.name:planWho();
+  who.innerHTML=[...names].map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join("");who.value=[...names].includes(cur)?cur:[...names][0]||"";
+  if(!P.plan||nkey(P.plan.name)!==nkey(who.value)){P.plan=planFor(who.value);save()}
+  const pl=P.plan,done=pl.items.filter(x=>x.done).length;
+  $("#planHead").textContent=`${done} of ${pl.items.length} done · made ${new Date(pl.at).toLocaleDateString("en-AU",{day:"numeric",month:"short"})}`;
+  $("#planList").innerHTML=pl.items.map((it,i)=>{const r=it.res,b=it.base;
+    const before=b==null?"":it.unit==="avg"?`Before: ${b.toFixed(1)}`:it.unit==="%"?`Before: ${b}%`:"";
+    const diff=r&&b!=null&&it.unit!=="win"?r.v-b:null;
+    return`<div class="pitem${it.done?" done":""}"><div class="pnum">${it.done?"✓":i+1}</div><div class="pbody"><b>${esc(it.title)}</b><p>${esc(it.why)}</p>
+      <div class="pres">${before?`<span>${before}</span>`:""}${r?`<span class="now">Today: ${esc(r.txt)}</span>${diff!=null?`<span class="${diff>=0?"up":"down"}">${diff>=0?"▲":"▼"} ${Math.abs(diff).toFixed(it.unit==="avg"?1:0)}</span>`:""}`:""}</div>
+      <button type="button" data-plan="${i}">${it.done?"Play again":"Start"}</button></div></div>`}).join("");
+}
+function planStart(i){
+  const pl=P.plan,it=pl&&pl.items[i];if(!it)return;const me=pl.name;
+  askNew(`Start training: ${it.title}?`,()=>{
+    G.sets=0;G.hc=null;G.drill=it.cfg||null;
+    if(it.kind==="x01"){const B=BOTS[it.cfg.bot];G.kind="x01";G.start=it.cfg.start;G.out="double";G.din=false;G.bestOf=it.cfg.legs;G.fmt="ft";
+      G.players=[newPlayer(me,G.start),Object.assign(newPlayer(B.name,G.start),{bot:it.cfg.bot})]}
+    else{G.kind=it.kind;G.bestOf=1;G.fmt="bo";G.players=[newPlayer(me,G.start)]}
+    G.planItem={id:pl.id,i}});
+  it.done=0;it.res=null;save();
+  $("#planBox").hidden=true;$("#planBtn").textContent="Training plan";window.scrollTo({top:0,behavior:"smooth"});
+  result(`Training: ${it.title}. ${me} to throw. Good luck!`,"ok");
+}
+$("#planBtn").onclick=()=>{const b=$("#planBox"),open=b.hidden;b.hidden=!open;$("#planBtn").textContent=open?"Close training plan":"Training plan";
+  if(open){$("#botPicker").hidden=true;$("#botBtn").textContent="Play the computer";renderPlan();b.scrollIntoView({behavior:"smooth",block:"start"})}};
+$("#planList").addEventListener("click",e=>{const b=e.target.closest("button[data-plan]");if(b)planStart(+b.dataset.plan)});
+$("#planWho").onchange=e=>{P.plan=planFor(e.target.value);save();renderPlan()};
+$("#planNew").onclick=()=>{P.plan=planFor($("#planWho").value||planWho());save();renderPlan();result("New training plan made from your latest stats.","ok")};
 
 /* ---------- tournaments ---------- */
 const TKEY="ocheTour";
@@ -2268,7 +2469,7 @@ $("#voiceSel").onchange=e=>{P.voice=e.target.value;save()};
 $("#voiceTest").onclick=()=>{
   // a beep through the page's audio first, then the caller: tells apart "no sound at all" from "no speech"
   try{const AC=window.AudioContext||window.webkitAudioContext,c=(eng&&eng.ctx)||new AC();c.resume();const o=c.createOscillator(),g=c.createGain();o.frequency.value=880;g.gain.setValueAtTime(.0001,c.currentTime);g.gain.exponentialRampToValueAtTime(.4,c.currentTime+.02);g.gain.exponentialRampToValueAtTime(.0001,c.currentTime+.35);o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+.4)}catch(e){}
-  setTimeout(()=>callOut(["n180","gs_match"],"One hundred and eighty! Game shot, and the match!"),500);
+  setTimeout(()=>callOut(["n180","gs_match"],"One hundred and eighty! Game shot, and the match!","fx_180"),500);
   const vs=(()=>{try{return speechSynthesis.getVoices().length}catch(e){return 0}})();
   $("#soundMsg").textContent=`You should hear a beep, then the caller. Voices on this phone: ${vs||"none listed yet"}. Microphone ${eng&&eng.stream?"on":"off"}. Caller: ${usePhoneVoice()?"phone voice":"recorded"}.`};
 

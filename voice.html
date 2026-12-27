@@ -674,10 +674,6 @@ summary{cursor:pointer;font:600 15px var(--body)}
     <select id="voiceSel"></select>
     <label class="lbl" for="callMode">Call out scores</label>
     <select id="callMode"><option value="all">Every score (like a real caller)</option><option value="ton">Only 100 and over</option><option value="off">Off</option></select>
-    <label class="lbl" for="crowdOn">Crowd reactions (180s, 140+, checkouts)</label>
-    <input type="checkbox" id="crowdOn" checked>
-    <label class="lbl" for="reqOn">Say what's needed on a finish ("you require 130")</label>
-    <input type="checkbox" id="reqOn" checked>
     <label class="lbl" for="engSel">Listener</label>
     <select id="engSel"><option value="builtin">Built-in darts listener (recommended)</option><option value="dictation">iPhone dictation (backup)</option></select>
     <label class="lbl" for="gapSel">Wait after you stop talking (iPhone dictation)</label>
@@ -984,7 +980,7 @@ let clQ=Promise.resolve();
 function callOut(keys,fallback,fx){clQ=clQ.then(()=>callNow(keys,fallback,fx)).catch(()=>{});return clQ}
 let clFx=null;
 async function callNow(keys,fallback,fx){
-  keys=(keys||[]).filter(Boolean);fx=fx&&P.crowd!==false?fx:null;if(!keys.length&&!fallback&&!fx)return;
+  keys=(keys||[]).filter(Boolean);fx=null;   // crowd reactions removedif(!keys.length&&!fallback&&!fx)return;
   if(window.__calls)window.__calls.push((keys.join(" ")||(fallback?"(phone) "+fallback:""))+(fx?" +"+fx:""));
   const ok=await clLoad();let ctx=null;
   try{ctx=clCtx();if(ctx.state!=="running")await ctx.resume().catch(()=>{})}catch(e){ctx=null}
@@ -1046,14 +1042,11 @@ function endTurn(bust,why){
   const nx=G.players[G.cur],req=G.players.length>1?nx:p;
   let line=bust||total===0?"No score.":total===180?"One hundred and eighty!":words(total)+".";
   if(req.rem<=170&&outRoutes(req.rem,3,1).length)line+=G.players.length>1?` ${req.name}, you require ${words(req.rem)}.`:` You require ${words(req.rem)}.`;
-  const rk=reqKeys(req);
-  if(p.bot&&!G.prac){botCall(p,bust?"bust":total,null,rk);return}
+  void req;
+  if(p.bot&&!G.prac){botCall(p,bust?"bust":total);return}
   if(!bust&&total>=140)flash(String(total),total===180?`${p.name}: maximum!`:`${p.name}: ton-forty plus`);
-  const who=G.players.length>1?`${p.name}, `:"",fx=!bust&&total===180?"fx_180":!bust&&total>=140?"fx_ton":null;
-  // the score, then (like on TV) what the next player needs when they're on a finish
-  if(callMode()==="all"||(callMode()==="ton"&&!bust&&total>=100))callOut([scoreKey(total,bust),...rk],who+line,fx);
-  else if(callMode()==="ton"&&rk.length)callOut(rk,null,fx);
-  else if(fx)callOut([],null,fx);
+  const who=G.players.length>1?`${p.name}, `:"";
+  if(callMode()==="all"||(callMode()==="ton"&&!bust&&total>=100))callOut([scoreKey(total,bust)],who+(bust?"bust.":total===0?"no score.":words(total)+(total>=100?"!":".")));
 }
 function winLeg(){
   const p=G.players[G.cur],total=turnSum(),n=G.turn.length,dartsTxt=G.turn.map(slotLab).join(", ");
@@ -1106,7 +1099,7 @@ function showWin(p,total,dartsTxt,aw){
   $("#winScore").textContent=matchLine()||`${G.start} · ${G.out==="double"?"double out":"straight out"}`;
   $("#winNext").textContent=match?"New game":aw.setWon?"Next set":"Next leg";$("#winShare").hidden=!match;
   $("#winBox").hidden=false;$("#winNext").focus();confetti();
-  callOut(callMode()!=="off"?[`gs_${match&&G.bestOf>1?"match":aw.setWon?"set":"leg"}`]:[],callMode()!=="off"?`Game shot, and the ${match&&G.bestOf>1?"match":aw.setWon?"set":"leg"}!`:null,"fx_out");
+  if(callMode()!=="off")callOut([`gs_${match&&G.bestOf>1?"match":aw.setWon?"set":"leg"}`],`Game shot, and the ${match&&G.bestOf>1?"match":aw.setWon?"set":"leg"}!`);
   result(`${p.name} checked out ${total}!`,"ok");
 }
 $("#winNext").onclick=()=>{
@@ -1368,7 +1361,7 @@ function setPlayers(n){if(n===G.players.length)return;{const E=K[G.kind];if(E&&E
 $("#nSel").onchange=e=>setPlayers(+e.target.value);
 document.querySelectorAll(".pcount button").forEach(b=>b.onclick=()=>setPlayers(+b.dataset.n));
 $("#newBtn").onclick=()=>askNew("Start a new game? This game's scores will be cleared.",()=>{});
-if(P.call){P.reqCall=true;P.call=false}$("#reqOn").checked=P.reqCall!==false;$("#reqOn").onchange=e=>{P.reqCall=e.target.checked;save()};$("#langSel").value=P.lang;
+P.call=false;$("#langSel").value=P.lang;
 const SKINS=[["stage","Stage night"],["board","Classic board"]];
 function applySkin(k,announce){if(k!=="board")k="stage";P.skin=k;if(k==="stage")delete document.documentElement.dataset.skin;else document.documentElement.dataset.skin=k;
   $("#skinSel").value=k;try{document.querySelector('meta[name="theme-color"]').content=getComputedStyle(document.documentElement).getPropertyValue("--meta").trim()}catch(e){}
@@ -1921,7 +1914,7 @@ function finishAlt(w){
   $("#winScore").textContent=matchLine()||(G.players.length>1?G.players.map(q=>`${q.name} ${E.big(q)}`).join(" · "):"");
   $("#winNext").textContent=match?"New game":aw.setWon?"Next set":"Next leg";$("#winShare").hidden=!match;
   $("#winBox").hidden=false;$("#winNext").focus();confetti();
-  callOut(callMode()!=="off"?[match&&G.bestOf>1?"gs_match":aw.setWon?"gs_set":"gs_game"]:[],callMode()!=="off"?`Game shot, and the ${match&&G.bestOf>1?"match":aw.setWon?"set":"game"}!`:null,"fx_out");
+  if(callMode()!=="off")callOut([match&&G.bestOf>1?"gs_match":aw.setWon?"gs_set":"gs_game"],`Game shot, and the ${match&&G.bestOf>1?"match":aw.setWon?"set":"game"}!`);
   result(`${p.name} wins ${E.name}!`,"ok");
 }
 function altCard(p,i){const E=K[kind()],m=E.meta(p);void i;
@@ -2164,7 +2157,6 @@ document.addEventListener("visibilitychange",keepAwake);
 addEventListener("pointerdown",()=>{if(!wl)keepAwake()},{passive:true});
 $("#awakeOn").checked=P.awake!==false;$("#awakeOn").onchange=e=>{P.awake=e.target.checked;save();keepAwake();
   result(P.awake?("wakeLock" in navigator?"The screen stays on while the app is open.":"This phone can't keep the screen on from a web page. Update iOS, or set Auto-Lock to Never in Settings."):"The screen can turn off as normal.","ok")};
-$("#crowdOn").checked=P.crowd!==false;$("#crowdOn").onchange=e=>{P.crowd=e.target.checked;save();if(P.crowd)callOut([],null,"fx_ton")};
 $("#callMode").value=callMode();$("#callMode").onchange=e=>{P.callMode=e.target.value;save();if(P.callMode!=="off")say(P.callMode==="all"?"Sixty. One hundred and forty. Every score gets called.":"One hundred and eighty! Only the big ones get called.",true,true);else try{speechSynthesis.cancel()}catch(_){}};
 keepAwake();
 
@@ -2180,7 +2172,7 @@ function renderApp(){
   $("#bkMsg").textContent=(last?`Last backup: ${new Date(last).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}. `:"No backup yet. ")+"A backup holds your match, practice sets and legs, player stats and settings, in one small file.";
 }
 $("#appBox").addEventListener("toggle",renderApp);
-const APP_VER="27 Dec 2026 · caller says what you need";
+const APP_VER="28 Dec 2026 · scores only, no crowd";
 $("#appVer").textContent=`Version: ${APP_VER}`;
 // when a newer version has been fetched in the background, offer it straight away
 // only when an update replaces an older version (not the very first install), and never mid-game
@@ -2258,19 +2250,12 @@ const BOT_ORDER=["rosie","eddie","lou","barry","dot","nigel","kev","prof"];
 function botProfile(p){if(BOTS[p.bot])return BOTS[p.bot];const s=BOT_SIG[p.bot]||13.1;return{name:"Computer",style:`${p.bot} average`,s,f:s}}
 const botLabel=p=>{const B=botProfile(p);return BOTS[p.bot]?B.style:`Computer · ${p.bot} avg`};
 // what the computer says and shows after each visit
-// "Player two, you require 130": the name is said when the recordings have it (default names and the computer characters)
-function reqKeys(q){
-  if(P.reqCall===false||callMode()==="off"||!q||G.din&&!q.inn)return[];
-  if(!(q.rem>1&&q.rem<=170&&outRoutes(q.rem,3,1).length))return[];
-  const nk=q.bot&&BOTS[q.bot]?"b_"+q.bot:/^Player [1-4]$/.test(q.name)?"p"+q.name.slice(-1):null;
-  return[G.players.length>1?nk:null,"req",...numKeys(q.rem)].filter(Boolean)}
-function botCall(p,v,extraTxt,rk){
+function botCall(p,v,extraTxt){
   const bust=v==="bust",line=extraTxt||(bust?"Bust.":v===180?"One hundred and eighty!":v===0?"No score.":words(v)+".");
   flash(bust?"BUST":String(v),p.name);
-  const fx=!bust&&v===180?"fx_180":!bust&&typeof v==="number"&&v>=140?"fx_ton":null;
-  if(callMode()==="off"){if(fx)callOut([],null,fx);return}
+  if(callMode()==="off")return;
   const id=BOTS[p.bot]?p.bot:null;
-  callOut(id?["b_"+id,extraTxt?null:scoreKey(bust?0:v,bust),...(rk||[])]:[],`${p.name}, ${line}`,fx);
+  callOut(id?["b_"+id,extraTxt?null:scoreKey(bust?0:v,bust)]:[],`${p.name}, ${line}`);
 }
 const meter=n=>`<span class="mtr" aria-label="${n} out of 5">${[1,2,3,4,5].map(k=>`<i class="${k<=n?"on":""}"></i>`).join("")}</span>`;
 function renderBotPicker(){
@@ -2496,7 +2481,7 @@ $("#voiceSel").onchange=e=>{P.voice=e.target.value;save()};
 $("#voiceTest").onclick=()=>{
   // a beep through the page's audio first, then the caller: tells apart "no sound at all" from "no speech"
   try{const AC=window.AudioContext||window.webkitAudioContext,c=(eng&&eng.ctx)||new AC();c.resume();const o=c.createOscillator(),g=c.createGain();o.frequency.value=880;g.gain.setValueAtTime(.0001,c.currentTime);g.gain.exponentialRampToValueAtTime(.4,c.currentTime+.02);g.gain.exponentialRampToValueAtTime(.0001,c.currentTime+.35);o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+.4)}catch(e){}
-  setTimeout(()=>callOut(["n180","gs_match"],"One hundred and eighty! Game shot, and the match!","fx_180"),500);
+  setTimeout(()=>callOut(["n180","gs_match"],"One hundred and eighty! Game shot, and the match!"),500);
   const vs=(()=>{try{return speechSynthesis.getVoices().length}catch(e){return 0}})();
   $("#soundMsg").textContent=`You should hear a beep, then the caller. Voices on this phone: ${vs||"none listed yet"}. Microphone ${eng&&eng.stream?"on":"off"}. Caller: ${usePhoneVoice()?"phone voice":"recorded"}.`};
 

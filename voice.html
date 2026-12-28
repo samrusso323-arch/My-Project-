@@ -963,9 +963,13 @@ function micBack(){clearTimeout(micBackT);micBackT=setTimeout(async()=>{if(!eng.
    250 short recordings (every score, game shots, the characters' names) in one 2.4 MB file, played through the
    page's own audio. iPhones keep that playing while the microphone is on, unlike the phone's built-in speech. */
 const CL={idx:null,bin:null,p:null,cache:new Map(),ac:null};
-function clLoad(){if(CL.p)return CL.p;
-  CL.p=Promise.all([fetch("vendor/caller.json").then(r=>{if(!r.ok)throw 0;return r.json()}),fetch("vendor/caller.bin").then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()})])
-    .then(([i,b])=>{CL.idx=i;CL.bin=b;return true}).catch(()=>{CL.p=null;return false});return CL.p}
+// the recordings and their index share a version in their names, so an update can never mix an old one with a new one
+const CALLER_PACK="vendor/caller-b5c1444e";
+function clLoad(fresh){if(CL.p&&!fresh)return CL.p;
+  const opt=fresh?{cache:"reload"}:{},q=fresh?"?r="+Date.now():"";
+  CL.p=Promise.all([fetch(CALLER_PACK+".json"+q,opt).then(r=>{if(!r.ok)throw 0;return r.json()}),fetch(CALLER_PACK+".bin"+q,opt).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()})])
+    .then(([i,b])=>{if(i.__size&&b.byteLength!==i.__size)throw new Error("pack mismatch");CL.idx=i;CL.bin=b;CL.cache.clear();return true})
+    .catch(()=>{CL.p=null;if(!fresh)return clLoad(true);return false});return CL.p}
 function clCtx(){if(typeof eng!=="undefined"&&eng.ctx&&eng.ctx.state!=="closed")return eng.ctx;if(!CL.ac){const AC=window.AudioContext||window.webkitAudioContext;CL.ac=new AC()}return CL.ac}
 function clBuf(ctx,key){const hit=CL.cache.get(key);if(hit)return Promise.resolve(hit);const e=CL.idx[key];if(!e)return Promise.resolve(null);
   const ab=CL.bin.slice(e[0],e[0]+e[1]);
@@ -994,7 +998,7 @@ async function callNow(keys,fallback,fx){
       if(!clOut||clOut.context!==ctx){const g=ctx.createGain(),c=ctx.createDynamicsCompressor();g.gain.value=1.8;c.threshold.value=-10;c.ratio.value=8;g.connect(c);c.connect(ctx.destination);clOut=g}
       bufs.forEach((b,i)=>{const s=ctx.createBufferSource();s.buffer=b;s.connect(clOut);s.start(t);t+=b.duration+(/^a\d/.test(keys[i+1]||"")?.02:.1)});clT=t;end=Math.max(end,t)}
     else if(keys.length&&fallback)say(fallback,true,true);
-  }catch(e){if(fallback)say(fallback,true,true)}
+  }catch(e){if(!CL.retried){CL.retried=true;CL.p=null;CL.cache.clear();if(await clLoad(true))return callNow(keys,fallback,fx)}if(fallback)say(fallback,true,true)}
   if(ctx&&end>ctx.currentTime+.05){speaking=true;clearTimeout(quiet);clearTimeout(clEndT);   // the listener ignores the caller and the crowd
     clEndT=setTimeout(()=>{speaking=false;setTimeout(()=>{consumed=norm(lastFull)},350)},(end-ctx.currentTime)*1000+250)}
 }
@@ -2172,7 +2176,7 @@ function renderApp(){
   $("#bkMsg").textContent=(last?`Last backup: ${new Date(last).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}. `:"No backup yet. ")+"A backup holds your match, practice sets and legs, player stats and settings, in one small file.";
 }
 $("#appBox").addEventListener("toggle",renderApp);
-const APP_VER="28 Dec 2026 · scores only, no crowd";
+const APP_VER="28 Dec 2026 · caller sound fixed";
 $("#appVer").textContent=`Version: ${APP_VER}`;
 // when a newer version has been fetched in the background, offer it straight away
 // only when an update replaces an older version (not the very first install), and never mid-game

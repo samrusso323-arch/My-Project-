@@ -671,7 +671,7 @@ summary{cursor:pointer;font:600 15px var(--body)}
     <label class="lbl" for="skinSel">Colour theme</label>
     <select id="skinSel"><option value="stage">Stage night (dark)</option><option value="board">Classic board (green and cream)</option></select>
     <label class="lbl" for="voiceSel">Caller's voice</label>
-    <select id="voiceSel"></select>
+    <div class="vpick"><select id="voiceSel" aria-label="Caller's voice"></select><button type="button" id="voicePlay" aria-label="Hear this voice">▶</button></div>
     <label class="lbl" for="callMode">Call out scores</label>
     <select id="callMode"><option value="all">Every score (like a real caller)</option><option value="ton">Only 100 and over</option><option value="off">Off</option></select>
     <label class="lbl" for="engSel">Listener</label>
@@ -683,6 +683,8 @@ summary{cursor:pointer;font:600 15px var(--body)}
     <label class="lbl" for="awakeOn">Keep the screen on during games</label>
     <input type="checkbox" id="awakeOn" checked>
   </div>
+  <p class="tip" id="voiceMsg" style="margin:6px 0 0">Pick a caller's voice to hear it, or tap ▶.</p>
+  <style>.vpick{display:grid;grid-template-columns:minmax(0,1fr) 48px;gap:6px;min-width:0}.vpick select{min-width:0}.vpick button{min-height:44px;border-radius:10px;border:0;background:var(--gold);color:var(--onacc);font:800 18px var(--body)}</style>
   <div class="btnrow" style="margin-top:10px"><button type="button" id="voiceTest">Sound check: hear the caller</button></div>
   <p class="tip" id="soundMsg" style="margin:6px 0 0"></p>
   <p class="tip">Ask the caller: say "what do I need?" or "what's the score?". Tap a player's name on the scoreboard to rename them. Changing the game, finish, match or players starts a new game.</p>
@@ -2176,7 +2178,7 @@ function renderApp(){
   $("#bkMsg").textContent=(last?`Last backup: ${new Date(last).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}. `:"No backup yet. ")+"A backup holds your match, practice sets and legs, player stats and settings, in one small file.";
 }
 $("#appBox").addEventListener("toggle",renderApp);
-const APP_VER="28 Dec 2026 · caller sound fixed";
+const APP_VER="28 Dec 2026 · try caller voices";
 $("#appVer").textContent=`Version: ${APP_VER}`;
 // when a newer version has been fetched in the background, offer it straight away
 // only when an update replaces an older version (not the very first install), and never mid-game
@@ -2481,7 +2483,13 @@ function fillVoices(){const s=$("#voiceSel");if(!s)return;const vs=voiceList();
   s.value=vs.some(v=>v.voiceURI===P.voice)?P.voice:"rec"}
 try{speechSynthesis.addEventListener("voiceschanged",fillVoices)}catch(e){}
 fillVoices();setTimeout(fillVoices,800);
-$("#voiceSel").onchange=e=>{P.voice=e.target.value;save()};
+// hear a voice as soon as it's picked, or again with ▶
+function previewVoice(){
+  const rec=!usePhoneVoice(),line="One hundred and forty! Game shot, and the leg!";
+  if(rec)callOut(["n140","gs_leg"],line);else say(line,true,true);
+  $("#voiceMsg").textContent=rec?"Recorded caller: plays even with the mic on.":(eng&&eng.stream?"Phone voices can be silent while the mic is listening. If you hear nothing, use the recorded caller.":"Phone voice. Note: it can go silent once the mic is on.")}
+$("#voiceSel").onchange=e=>{P.voice=e.target.value;save();previewVoice()};
+$("#voicePlay").onclick=previewVoice;
 $("#voiceTest").onclick=()=>{
   // a beep through the page's audio first, then the caller: tells apart "no sound at all" from "no speech"
   try{const AC=window.AudioContext||window.webkitAudioContext,c=(eng&&eng.ctx)||new AC();c.resume();const o=c.createOscillator(),g=c.createGain();o.frequency.value=880;g.gain.setValueAtTime(.0001,c.currentTime);g.gain.exponentialRampToValueAtTime(.4,c.currentTime+.02);g.gain.exponentialRampToValueAtTime(.0001,c.currentTime+.35);o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+.4)}catch(e){}

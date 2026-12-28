@@ -967,9 +967,9 @@ function micBack(){clearTimeout(micBackT);micBackT=setTimeout(async()=>{if(!eng.
 const CL={idx:null,bin:null,p:null,cache:new Map(),ac:null};
 // the recordings and their index share a version in their names, so an update can never mix an old one with a new one
 // recorded callers: each its own sound file, downloaded only when picked
-const CALLERS={graham:{name:"Graham",desc:"warm British, the clearest",pack:"vendor/caller-graham-cde1a9d1"},mike:{name:"Mike",desc:"British with a transatlantic edge",pack:"vendor/caller-mike-ee046dad"},
+const CALLERS={arena:{name:"Arena",desc:"big stage announcer, drawn-out big scores",pack:"vendor/caller-arena-98889b67"},graham:{name:"Graham",desc:"warm British, the clearest",pack:"vendor/caller-graham-cde1a9d1"},mike:{name:"Mike",desc:"British with a transatlantic edge",pack:"vendor/caller-mike-ee046dad"},
   dan:{name:"Dan",desc:"deeper British",pack:"vendor/caller-dan-bfde89cb"},orig:{name:"Original",desc:"the first caller, extra excited on big scores",pack:"vendor/caller-orig-b5c1444e"}};
-const callerId=()=>{const v=P.voice||"rec";if(!v.startsWith("rec"))return"graham";const id=v.split(":")[1];return CALLERS[id]?id:"graham"};
+const callerId=()=>{const v=P.voice||"rec";if(!v.startsWith("rec"))return"arena";const id=v.split(":")[1];return CALLERS[id]?id:"arena"};
 let CALLER_PACK=CALLERS[callerId()].pack;
 function setCaller(){const pk=CALLERS[callerId()].pack;if(pk===CALLER_PACK)return;CALLER_PACK=pk;CL.p=null;CL.idx=null;CL.bin=null;CL.cache.clear();CL.retried=false}
 function clLoad(fresh){setCaller();if(CL.p&&!fresh)return CL.p;
@@ -2183,7 +2183,7 @@ function renderApp(){
   $("#bkMsg").textContent=(last?`Last backup: ${new Date(last).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}. `:"No backup yet. ")+"A backup holds your match, practice sets and legs, player stats and settings, in one small file.";
 }
 $("#appBox").addEventListener("toggle",renderApp);
-const APP_VER="28 Dec 2026 · new callers";
+const APP_VER="28 Dec 2026 · arena caller";
 $("#appVer").textContent=`Version: ${APP_VER}`;
 // when a newer version has been fetched in the background, offer it straight away
 // only when an update replaces an older version (not the very first install), and never mid-game

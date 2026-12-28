@@ -966,8 +966,13 @@ function micBack(){clearTimeout(micBackT);micBackT=setTimeout(async()=>{if(!eng.
    page's own audio. iPhones keep that playing while the microphone is on, unlike the phone's built-in speech. */
 const CL={idx:null,bin:null,p:null,cache:new Map(),ac:null};
 // the recordings and their index share a version in their names, so an update can never mix an old one with a new one
-const CALLER_PACK="vendor/caller-b5c1444e";
-function clLoad(fresh){if(CL.p&&!fresh)return CL.p;
+// recorded callers: each its own sound file, downloaded only when picked
+const CALLERS={graham:{name:"Graham",desc:"warm British, the clearest",pack:"vendor/caller-graham-cde1a9d1"},mike:{name:"Mike",desc:"British with a transatlantic edge",pack:"vendor/caller-mike-ee046dad"},
+  dan:{name:"Dan",desc:"deeper British",pack:"vendor/caller-dan-bfde89cb"},orig:{name:"Original",desc:"the first caller, extra excited on big scores",pack:"vendor/caller-orig-b5c1444e"}};
+const callerId=()=>{const v=P.voice||"rec";if(!v.startsWith("rec"))return"graham";const id=v.split(":")[1];return CALLERS[id]?id:"graham"};
+let CALLER_PACK=CALLERS[callerId()].pack;
+function setCaller(){const pk=CALLERS[callerId()].pack;if(pk===CALLER_PACK)return;CALLER_PACK=pk;CL.p=null;CL.idx=null;CL.bin=null;CL.cache.clear();CL.retried=false}
+function clLoad(fresh){setCaller();if(CL.p&&!fresh)return CL.p;
   const opt=fresh?{cache:"reload"}:{},q=fresh?"?r="+Date.now():"";
   CL.p=Promise.all([fetch(CALLER_PACK+".json"+q,opt).then(r=>{if(!r.ok)throw 0;return r.json()}),fetch(CALLER_PACK+".bin"+q,opt).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()})])
     .then(([i,b])=>{if(i.__size&&b.byteLength!==i.__size)throw new Error("pack mismatch");CL.idx=i;CL.bin=b;CL.cache.clear();return true})
@@ -976,7 +981,7 @@ function clCtx(){if(typeof eng!=="undefined"&&eng.ctx&&eng.ctx.state!=="closed")
 function clBuf(ctx,key){const hit=CL.cache.get(key);if(hit)return Promise.resolve(hit);const e=CL.idx[key];if(!e)return Promise.resolve(null);
   const ab=CL.bin.slice(e[0],e[0]+e[1]);
   return new Promise((ok,no)=>{const pr=ctx.decodeAudioData(ab,ok,no);if(pr&&pr.then)pr.then(ok,no)}).then(b=>{CL.cache.set(key,b);if(CL.cache.size>60)CL.cache.delete(CL.cache.keys().next().value);return b})}
-const usePhoneVoice=()=>!!(P.voice&&P.voice!=="rec");
+const usePhoneVoice=()=>!!(P.voice&&!P.voice.startsWith("rec"));
 let clT=0,clEndT=null,clOut=null;
 const scoreKey=(v,bust)=>bust?"bust":v===0?"noscore":v>0&&v<=180?"n"+v:null;
 // any number up to 1001: 0–180 are single recordings, bigger ones are "four hundred" + "and sixty"
@@ -2178,7 +2183,7 @@ function renderApp(){
   $("#bkMsg").textContent=(last?`Last backup: ${new Date(last).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}. `:"No backup yet. ")+"A backup holds your match, practice sets and legs, player stats and settings, in one small file.";
 }
 $("#appBox").addEventListener("toggle",renderApp);
-const APP_VER="28 Dec 2026 · try caller voices";
+const APP_VER="28 Dec 2026 · new callers";
 $("#appVer").textContent=`Version: ${APP_VER}`;
 // when a newer version has been fetched in the background, offer it straight away
 // only when an update replaces an older version (not the very first install), and never mid-game
@@ -2479,15 +2484,16 @@ $("#tourBox").addEventListener("toggle",renderTour);
 /* ---------- caller voice choice ---------- */
 function voiceList(){try{return speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang))}catch(e){return[]}}
 function fillVoices(){const s=$("#voiceSel");if(!s)return;const vs=voiceList();
-  s.innerHTML=`<option value="rec">Recorded caller (works with the mic on)</option>`+vs.map(v=>`<option value="${esc(v.voiceURI)}">Phone voice: ${esc(v.name)} · ${esc(v.lang)}</option>`).join("");
-  s.value=vs.some(v=>v.voiceURI===P.voice)?P.voice:"rec"}
+  s.innerHTML=`<optgroup label="Recorded callers (work with the mic on)">${Object.entries(CALLERS).map(([id,c])=>`<option value="rec:${id}">${esc(c.name)}: ${esc(c.desc)}</option>`).join("")}</optgroup>`+
+    (vs.length?`<optgroup label="Phone voices (can go quiet with the mic on)">${vs.map(v=>`<option value="${esc(v.voiceURI)}">${esc(v.name)} · ${esc(v.lang)}</option>`).join("")}</optgroup>`:"");
+  s.value=usePhoneVoice()&&vs.some(v=>v.voiceURI===P.voice)?P.voice:"rec:"+callerId()}
 try{speechSynthesis.addEventListener("voiceschanged",fillVoices)}catch(e){}
 fillVoices();setTimeout(fillVoices,800);
 // hear a voice as soon as it's picked, or again with ▶
 function previewVoice(){
   const rec=!usePhoneVoice(),line="One hundred and forty! Game shot, and the leg!";
   if(rec)callOut(["n140","gs_leg"],line);else say(line,true,true);
-  $("#voiceMsg").textContent=rec?"Recorded caller: plays even with the mic on.":(eng&&eng.stream?"Phone voices can be silent while the mic is listening. If you hear nothing, use the recorded caller.":"Phone voice. Note: it can go silent once the mic is on.")}
+  $("#voiceMsg").textContent=rec?`${CALLERS[callerId()].name}: a recorded caller, so it plays even with the mic on. The first play downloads about 2.5 MB.`:(eng&&eng.stream?"Phone voices can be silent while the mic is listening. If you hear nothing, use the recorded caller.":"Phone voice. Note: it can go silent once the mic is on.")}
 $("#voiceSel").onchange=e=>{P.voice=e.target.value;save();previewVoice()};
 $("#voicePlay").onclick=previewVoice;
 $("#voiceTest").onclick=()=>{

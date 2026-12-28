@@ -694,6 +694,12 @@ summary{cursor:pointer;font:600 15px var(--body)}
   <p class="bkst" id="appState"></p>
   <p class="tip" id="appVer" style="margin:2px 0 0"></p>
   <p class="tip" id="appHow"></p>
+  <div class="sharebox">
+    <div class="shareh">Share the app</div>
+    <div class="btnrow"><button type="button" id="shareBtn">Share link</button><button type="button" id="shareCopy">Copy link</button><button type="button" id="shareQrBtn">Show QR code</button></div>
+    <div id="shareQr" class="shareqr" hidden></div>
+    <p class="tip" id="shareMsg">Friends open the link on their phone and add it to their Home Screen. Free, nothing to install, and they get their own players and stats. Yours stay on your phone.</p>
+  </div>
   <div class="btnrow" style="margin-top:12px"><button type="button" id="bkSave">Save a backup</button><button type="button" id="bkLoad">Restore a backup</button></div>
   <input type="file" id="bkFile" accept=".json,application/json" hidden>
   <p class="tip" id="bkMsg">A backup holds your match, practice sets and legs, player stats and settings, in one small file. Keep it in Files or send it to yourself.</p>
@@ -702,6 +708,10 @@ summary{cursor:pointer;font:600 15px var(--body)}
 </div>
 
 <style>
+.sharebox{margin-top:14px;padding:12px;border:1px solid var(--line,rgba(255,255,255,.15));border-radius:14px}
+.shareh{font:800 15px var(--body);margin-bottom:8px}
+.shareqr{display:flex;justify-content:center;margin:12px 0 4px}
+.shareqr svg{width:220px;height:220px;background:#fff;border-radius:12px;padding:10px;box-sizing:content-box}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--gold);color:var(--onacc);font:700 16px var(--body);padding:12px 18px;border-radius:999px;box-shadow:0 6px 24px rgba(15,34,68,.25);z-index:30;text-align:center;max-width:90vw}
 .winbox{position:fixed;inset:0;z-index:20;background:var(--veil);display:flex;align-items:center;justify-content:center;padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px))}
 #confetti{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -2183,7 +2193,17 @@ function renderApp(){
   $("#bkMsg").textContent=(last?`Last backup: ${new Date(last).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}. `:"No backup yet. ")+"A backup holds your match, practice sets and legs, player stats and settings, in one small file.";
 }
 $("#appBox").addEventListener("toggle",renderApp);
-const APP_VER="28 Dec 2026 · arena caller";
+const SHARE_URL=location.hostname.endsWith("github.io")?location.origin+location.pathname:"https://raw.githack.com/samrusso323-arch/My-Project-/gh-pages/voice.html";
+const SHARE_TXT="Oche Caller: a darts scorer you just talk to. Call your darts and it keeps score and calls it out.";
+function shareNote(t){$("#shareMsg").textContent=t}
+async function copyShare(){try{await navigator.clipboard.writeText(SHARE_URL);shareNote("Link copied. Paste it into a message to send it.")}catch(e){shareNote("Copy this link: "+SHARE_URL)}}
+$("#shareBtn").onclick=async()=>{if(navigator.share){try{await navigator.share({title:"Oche Caller",text:SHARE_TXT,url:SHARE_URL})}catch(e){}}else copyShare()};
+$("#shareCopy").onclick=copyShare;
+function loadQr(){return window.qrcode?Promise.resolve():new Promise((ok,no)=>{const sc=document.createElement("script");sc.src="vendor/qrcode.js";sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)})}
+$("#shareQrBtn").onclick=async()=>{const box=$("#shareQr");if(!box.hidden){box.hidden=true;$("#shareQrBtn").textContent="Show QR code";return}
+  try{await loadQr();const q=window.qrcode(0,"M");q.addData(SHARE_URL);q.make();box.innerHTML=q.createSvgTag({cellSize:4,margin:0,scalable:true});box.hidden=false;$("#shareQrBtn").textContent="Hide QR code";shareNote("Get them to point their phone camera at this, then tap the link.")}
+  catch(e){shareNote("Couldn't make the QR code. Use Share link instead.")}};
+const APP_VER="29 Dec 2026 · share the app";
 $("#appVer").textContent=`Version: ${APP_VER}`;
 // when a newer version has been fetched in the background, offer it straight away
 // only when an update replaces an older version (not the very first install), and never mid-game

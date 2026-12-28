@@ -2031,8 +2031,9 @@ function renderCareer(){
   const box=$("#careerBox");if(!box.open||MODE!=="match")return;
   const H=loadHist(),names=new Map();
   H.legs.forEach(r=>names.set(nkey(r.name),r.name));G.players.forEach(p=>{if(!names.has(nkey(p.name)))names.set(nkey(p.name),p.name)});
-  const sel=$("#cpSel"),want=sel.value||nkey(G.players[G.cur].name);
-  sel.innerHTML=[...names].map(([k,v])=>`<option value="${esc(k)}">${esc(v)}</option>`).join("");sel.value=names.has(want)?want:sel.options[0].value;
+  const sel=$("#cpSel"),cp=G.players[G.cur],human=cp&&!cp.bot?cp:G.players.find(p=>!p.bot)||cp,want=sel.value||(P.cpWho&&names.has(P.cpWho)?P.cpWho:nkey(human.name));
+  const isBot=new Set(H.legs.filter(r=>r.bot).map(r=>nkey(r.name)));G.players.forEach(p=>{if(p.bot)isBot.add(nkey(p.name))});
+  sel.innerHTML=[...names].sort((a,b)=>isBot.has(a[0])-isBot.has(b[0])).map(([k,v])=>`<option value="${esc(k)}">${esc(v)}${isBot.has(k)?" (computer)":""}</option>`).join("");sel.value=names.has(want)?want:sel.options[0].value;
   const gv=$("#cgSel").value,kk=gv.startsWith("g")||gv==="x01"?"x01":gv;
   // who each leg was against: the other players saved for that same leg
   const byLeg=new Map();H.legs.forEach(r=>{const k=r.mid+":"+r.li;if(!byLeg.has(k))byLeg.set(k,[]);byLeg.get(k).push(r)});
@@ -2109,7 +2110,7 @@ function lineChart(pts,fmt,lowerBetter){
 }
 $("#cpChart").addEventListener("click",e=>{const c=e.target.closest("[data-tip]");if(!c)return;cpTip=c.dataset.tip;const t=$("#cpTip");if(t)t.textContent=cpTip});
 $("#careerBox").addEventListener("toggle",()=>{cpTip="";renderCareer()});
-$("#cpSel").onchange=()=>{cpTip="";$("#cvSel").value="";renderCareer()};$("#cgSel").onchange=()=>{cpTip="";renderCareer()};$("#cvSel").onchange=()=>{cpTip="";renderCareer()};
+$("#cpSel").onchange=()=>{cpTip="";const o=$("#cpSel").selectedOptions[0];if(o&&!o.textContent.endsWith("(computer)")){P.cpWho=$("#cpSel").value;save()}$("#cvSel").value="";renderCareer()};$("#cgSel").onchange=()=>{cpTip="";renderCareer()};$("#cvSel").onchange=()=>{cpTip="";renderCareer()};
 /* head to head: your record against each computer character (and each person) in this game */
 function renderVs(rs,opps,oppKey,oppName,kk,cur){
   const t=new Map();
@@ -2203,7 +2204,7 @@ function loadQr(){return window.qrcode?Promise.resolve():new Promise((ok,no)=>{c
 $("#shareQrBtn").onclick=async()=>{const box=$("#shareQr");if(!box.hidden){box.hidden=true;$("#shareQrBtn").textContent="Show QR code";return}
   try{await loadQr();const q=window.qrcode(0,"M");q.addData(SHARE_URL);q.make();box.innerHTML=q.createSvgTag({cellSize:4,margin:0,scalable:true});box.hidden=false;$("#shareQrBtn").textContent="Hide QR code";shareNote("Get them to point their phone camera at this, then tap the link.")}
   catch(e){shareNote("Couldn't make the QR code. Use Share link instead.")}};
-const APP_VER="29 Dec 2026 · share the app";
+const APP_VER="29 Dec 2026 · stats open on you";
 $("#appVer").textContent=`Version: ${APP_VER}`;
 // when a newer version has been fetched in the background, offer it straight away
 // only when an update replaces an older version (not the very first install), and never mid-game

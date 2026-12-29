@@ -731,6 +731,7 @@ summary{cursor:pointer;font:600 15px var(--body)}
 .dgrid div{background:var(--panel2);border-radius:8px;padding:4px 2px;text-align:center;font:600 11px var(--body);color:var(--muted);line-height:1.15}
 .dgrid div b{display:block;font:800 17px/1 var(--display);color:var(--fg)}
 .dgrid div.one{box-shadow:inset 0 0 0 2px var(--green)}.dgrid div.bad{box-shadow:inset 0 0 0 2px var(--red)}
+.dgrid.g5{grid-template-columns:repeat(5,minmax(0,1fr))}.dgrid.g5 div:nth-child(21){grid-column:2/span 2}.dgrid.g5 div:nth-child(22){grid-column:4/span 2}
 .dgnote{margin:6px 0 0;font:500 12.5px var(--body);color:var(--muted)}
 .dbl.ord div{grid-template-columns:3.2em minmax(0,1fr) 9.5em}
 .winscore{margin:0;color:var(--muted);font-size:14px}
@@ -1770,9 +1771,11 @@ K.bobs={name:"Bob's 27",rules:"Start on 27. Three darts at D1, then D2, up to D2
 /* Round the Clock: 1 to 20, then the 25, then the bull. A double moves you on two numbers, a treble three (never past the 25) */
 const ATC_N=i=>i<20?String(i+1):i===20?"25":"Bull",ATC_LONG=i=>i<20?String(i+1):i===20?"the 25 (outer bull)":"the bull";
 const atcHit=(i,d)=>i<20?d.n===i+1&&d.m>=1&&d.m<=3:i===20?d.n===25&&d.m===1:d.n===25&&d.m===2;
+const atcSplit=p=>{const sd=p.sd||[];let rw=0;for(let i=0;i<20;i++)rw+=sd[i]||0;return{rw,bo:(sd[20]||0)+(sd[21]||0)}};
+function atcGrid(p){const sd=p.sd||[];return`<div class="dgrid g5">${Array.from({length:22},(_,i)=>{const a=sd[i]||0;return`<div class="${a===1?"one":a>=6?"bad":""}">${ATC_N(i)}<b>${a||"–"}</b></div>`}).join("")}</div>`}
 K.atc={name:"Round the Clock",race:true,rules:"Hit 1, then 2, all the way to 20, then the 25 and the bull to finish. A double moves you on two numbers and a treble three, so treble 1 takes you to 4. You can't skip the 25 or the bull. First round the board wins.",
-  init(p){p.tg=0;p.hits=0;p.th=0},
-  dart(p,d){if(p.tg>21||!atcHit(p.tg,d))return;p.tg=p.tg<20?Math.min(20,p.tg+d.m):p.tg+1;p.hits++;p.th=(p.th||0)+1;p.thits=(p.thits||0)+1},
+  init(p){p.tg=0;p.hits=0;p.th=0;p.sd=[]},
+  dart(p,d){if(p.tg>21)return;p.sd=p.sd||[];p.sd[p.tg]=(p.sd[p.tg]||0)+1;if(!atcHit(p.tg,d))return;p.tg=p.tg<20?Math.min(20,p.tg+d.m):p.tg+1;p.hits++;p.th=(p.th||0)+1;p.thits=(p.thits||0)+1},
   winner:()=>G.players[G.cur].tg>21?G.cur:null,
   endTurn(p){const h=p.th||0;p.th=0;return{score:`${h} hit`,lf:p.tg>21?"round!":`on ${ATC_N(p.tg)}`}},
   status:p=>p.tg>21?`${p.name} is round`:`${p.name} needs ${ATC_LONG(p.tg)}`,
@@ -1783,9 +1786,15 @@ K.atc={name:"Round the Clock",race:true,rules:"Hit 1, then 2, all the way to 20,
   lead(){const ps=G.players;if(ps.length<2)return"";const b=Math.max(...ps.map(p=>p.tg)),l=ps.filter(p=>p.tg===b),on=b>21?"round":`on ${ATC_N(b)}`;return l.length>1?`This leg: level, ${on}`:`This leg: ${l[0].name} ahead, ${on}`},
   stats:{head:["Hit rate","Hits","Darts","Legs"],row:p=>[pctS(p.thits||0,p.darts),p.thits||0,p.darts,p.legs]},
   legTxt:p=>`${p.legDarts} darts`,
-  win:p=>({out:p.legDarts,sub:"darts to go round the board",labels:["Hits","Hit rate","Legs"],vals:[p.hits,pctS(p.hits,p.legDarts),p.legs]}),
-  rec:p=>({hits:p.hits,done:p.tg>21?1:0,r2:1}),pb:{f:r=>r.done?-r.darts:-1e9,label:"Round the Clock",fmt:v=>`${-v} darts`,ok:r=>r.done},
-  career(rs,won){const d=rs.filter(r=>r.done);return{tiles:[[`${won}/${rs.length}`,"Games won"],[d.length?f1(sumF(d,"darts")/d.length):"–","Avg darts to finish"],[d.length?Math.min(...d.map(r=>r.darts)):"–","Best (darts)"],[pctS(sumF(rs,"hits"),sumF(rs,"darts")),"Hit rate"]],
+  win(p){const{rw,bo}=atcSplit(p),H=loadHist(),me=H.legs.filter(r=>r.k==="atc"&&r.done&&r.rw!=null&&nkey(r.name)===nkey(p.name)&&!(r.mid===G.mid&&r.li===G.legs.length)),
+      bw=me.length?Math.min(...me.map(r=>r.rw)):null,bb=me.length?Math.min(...me.map(r=>r.bo)):null,
+      rec=(v,b)=>b==null?" (first record)":v<b?` · <b>new record!</b> (was ${b})`:v===b?" · equals your record":` · record ${b}`;
+    return{out:p.legDarts,sub:"darts round the board and bull out",labels:["1 to 20","Bull out","Hit rate"],vals:[rw,bo,pctS(p.hits,p.legDarts)],
+      extra:atcGrid(p)+`<p class="dgnote">Darts on each number. "–" means a double or treble jumped you past it.</p><p class="dgnote">1 to 20: <b>${rw}</b> darts${rec(rw,bw)}<br>Bull out (25 then bull): <b>${bo}</b> darts${rec(bo,bb)}</p>`}},
+  rec:p=>{const{rw,bo}=atcSplit(p);return{hits:p.hits,done:p.tg>21?1:0,r2:1,rw:p.tg>21?rw:null,bo:p.tg>21?bo:null,sd:(p.sd||[]).map(x=>x||0)}},pb:{f:r=>r.done?-r.darts:-1e9,label:"Round the Clock",fmt:v=>`${-v} darts`,ok:r=>r.done},
+  career(rs,won){const d=rs.filter(r=>r.done),n=d.filter(r=>r.rw!=null),av=f=>n.length?f1(sumF(n,f)/n.length):"–",bs=f=>n.length?Math.min(...n.map(r=>r[f])):"–";
+    return{tiles:[[`${won}/${rs.length}`,"Games won"],[d.length?f1(sumF(d,"darts")/d.length):"–","Avg darts to finish"],[d.length?Math.min(...d.map(r=>r.darts)):"–","Record (darts)"],
+      [av("rw"),"Avg 1 to 20"],[bs("rw"),"Record 1 to 20"],[av("bo"),"Avg bull out"],[bs("bo"),"Record bull out"],[pctS(sumF(rs,"hits"),sumF(rs,"darts")),"Hit rate"]],
     series:d.map(r=>({v:r.darts,r})),title:"Darts to go round the board (lower is better)",fmt:v=>String(Math.round(v))}}};
 
 /* Round the Doubles: D1 to D20 then the bull; only the double counts. Every dart is a go at the double you're on */
@@ -2243,7 +2252,7 @@ function loadQr(){return window.qrcode?Promise.resolve():new Promise((ok,no)=>{c
 $("#shareQrBtn").onclick=async()=>{const box=$("#shareQr");if(!box.hidden){box.hidden=true;$("#shareQrBtn").textContent="Show QR code";return}
   try{await loadQr();const q=window.qrcode(0,"M");q.addData(SHARE_URL);q.make();box.innerHTML=q.createSvgTag({cellSize:4,margin:0,scalable:true});box.hidden=false;$("#shareQrBtn").textContent="Hide QR code";shareNote("Get them to point their phone camera at this, then tap the link.")}
   catch(e){shareNote("Couldn't make the QR code. Use Share link instead.")}};
-const APP_VER="29 Dec 2026 · Round the Clock rules";
+const APP_VER="29 Dec 2026 · Round the Clock records";
 $("#appVer").textContent=`Version: ${APP_VER}`;
 // when a newer version has been fetched in the background, offer it straight away
 // only when an update replaces an older version (not the very first install), and never mid-game

@@ -1767,24 +1767,26 @@ K.bobs={name:"Bob's 27",rules:"Start on 27. Three darts at D1, then D2, up to D2
   career(rs,won){const n=rs.length;return{tiles:[[`${won}/${n}`,"Games won"],[n?f1(sumF(rs,"score")/n):"–","Avg score"],[n?Math.max(...rs.map(r=>r.score)):"–","Best score"],[pctS(sumF(rs,"dh"),sumF(rs,"darts")),"Doubles hit"],[n?pctS(n-sumF(rs,"dead"),n):"–","Survived"]],
     series:rs.map(r=>({v:r.score,r})),title:"Bob's 27 score, last 20 games",fmt:v=>String(Math.round(v))}}};
 
-/* Round the Clock: 1 to 20 then the bull, any part of the number counts */
-K.atc={name:"Round the Clock",race:true,rules:"Hit 1, then 2, all the way to 20, then the bull. Any part of the number counts. First round the board wins.",
-  init(p){p.tg=0;p.hits=0},
-  dart(p,d){if(d.n&&d.n===tgt(p.tg)){p.tg++;p.hits++;p.thits=(p.thits||0)+1}},
-  winner:()=>G.players[G.cur].tg>20?G.cur:null,
-  endTurn:p=>({score:`${p.hits} hit`,lf:p.tg>20?"round!":`on ${tgtName(tgt(p.tg))}`}),
-  status:p=>p.tg>20?`${p.name} is round`:`${p.name} needs ${tgtName(tgt(p.tg))}`,
-  big:p=>p.tg>20?"✓":tgtName(tgt(p.tg)),label:p=>p.tg>20?"Round the board":"Next: "+(tgt(p.tg)===25?"the bull":tgt(p.tg)),
+/* Round the Clock: 1 to 20, then the 25, then the bull. A double moves you on two numbers, a treble three (never past the 25) */
+const ATC_N=i=>i<20?String(i+1):i===20?"25":"Bull",ATC_LONG=i=>i<20?String(i+1):i===20?"the 25 (outer bull)":"the bull";
+const atcHit=(i,d)=>i<20?d.n===i+1&&d.m>=1&&d.m<=3:i===20?d.n===25&&d.m===1:d.n===25&&d.m===2;
+K.atc={name:"Round the Clock",race:true,rules:"Hit 1, then 2, all the way to 20, then the 25 and the bull to finish. A double moves you on two numbers and a treble three, so treble 1 takes you to 4. You can't skip the 25 or the bull. First round the board wins.",
+  init(p){p.tg=0;p.hits=0;p.th=0},
+  dart(p,d){if(p.tg>21||!atcHit(p.tg,d))return;p.tg=p.tg<20?Math.min(20,p.tg+d.m):p.tg+1;p.hits++;p.th=(p.th||0)+1;p.thits=(p.thits||0)+1},
+  winner:()=>G.players[G.cur].tg>21?G.cur:null,
+  endTurn(p){const h=p.th||0;p.th=0;return{score:`${h} hit`,lf:p.tg>21?"round!":`on ${ATC_N(p.tg)}`}},
+  status:p=>p.tg>21?`${p.name} is round`:`${p.name} needs ${ATC_LONG(p.tg)}`,
+  big:p=>p.tg>21?"✓":ATC_N(p.tg),label:p=>p.tg>21?"Round the board":"Next: "+ATC_LONG(p.tg),
   meta:p=>[`Darts ${p.legDarts}`,`Hits ${p.hits}`],
-  aim(p){const t=tgt(p.tg);return{d:t===25?{n:25,m:2}:{n:t,m:1},hit:{n:t,m:1},hitLabel:tgtName(t),head:"aim for",text:`Any part of the ${t===25?"bull":t} counts.`}},
-  lead(){const ps=G.players;if(ps.length<2)return"";const b=Math.max(...ps.map(p=>p.tg)),l=ps.filter(p=>p.tg===b);return l.length>1?`This leg: level, on ${tgtName(tgt(b))}`:`This leg: ${l[0].name} ahead, on ${tgtName(tgt(b))}`},
+  aim(p){const t=Math.min(21,p.tg);return{d:t===20?{n:25,m:1}:t===21?{n:25,m:2}:{n:t+1,m:1},hit:t===20?{n:25,m:1}:t===21?{n:25,m:2}:{n:t+1,m:1},hitLabel:ATC_N(t),head:"aim for",
+    text:t<20?`Single ${t+1} moves you on one, double ${t+1} two, treble ${t+1} three.`:t===20?"The outer bull (25) only.":"The bull (50) to finish."}},
+  lead(){const ps=G.players;if(ps.length<2)return"";const b=Math.max(...ps.map(p=>p.tg)),l=ps.filter(p=>p.tg===b),on=b>21?"round":`on ${ATC_N(b)}`;return l.length>1?`This leg: level, ${on}`:`This leg: ${l[0].name} ahead, ${on}`},
   stats:{head:["Hit rate","Hits","Darts","Legs"],row:p=>[pctS(p.thits||0,p.darts),p.thits||0,p.darts,p.legs]},
   legTxt:p=>`${p.legDarts} darts`,
   win:p=>({out:p.legDarts,sub:"darts to go round the board",labels:["Hits","Hit rate","Legs"],vals:[p.hits,pctS(p.hits,p.legDarts),p.legs]}),
-  rec:p=>({hits:p.hits,done:p.tg>20?1:0}),pb:{f:r=>r.done?-r.darts:-1e9,label:"Round the Clock",fmt:v=>`${-v} darts`,ok:r=>r.done},
+  rec:p=>({hits:p.hits,done:p.tg>21?1:0,r2:1}),pb:{f:r=>r.done?-r.darts:-1e9,label:"Round the Clock",fmt:v=>`${-v} darts`,ok:r=>r.done},
   career(rs,won){const d=rs.filter(r=>r.done);return{tiles:[[`${won}/${rs.length}`,"Games won"],[d.length?f1(sumF(d,"darts")/d.length):"–","Avg darts to finish"],[d.length?Math.min(...d.map(r=>r.darts)):"–","Best (darts)"],[pctS(sumF(rs,"hits"),sumF(rs,"darts")),"Hit rate"]],
     series:d.map(r=>({v:r.darts,r})),title:"Darts to go round the board (lower is better)",fmt:v=>String(Math.round(v))}}};
-
 
 /* Round the Doubles: D1 to D20 then the bull; only the double counts. Every dart is a go at the double you're on */
 const DAR=[...Array(20)].map((_,i)=>i+1).concat(25);
@@ -2241,7 +2243,7 @@ function loadQr(){return window.qrcode?Promise.resolve():new Promise((ok,no)=>{c
 $("#shareQrBtn").onclick=async()=>{const box=$("#shareQr");if(!box.hidden){box.hidden=true;$("#shareQrBtn").textContent="Show QR code";return}
   try{await loadQr();const q=window.qrcode(0,"M");q.addData(SHARE_URL);q.make();box.innerHTML=q.createSvgTag({cellSize:4,margin:0,scalable:true});box.hidden=false;$("#shareQrBtn").textContent="Hide QR code";shareNote("Get them to point their phone camera at this, then tap the link.")}
   catch(e){shareNote("Couldn't make the QR code. Use Share link instead.")}};
-const APP_VER="29 Dec 2026 · Round the Doubles";
+const APP_VER="29 Dec 2026 · Round the Clock rules";
 $("#appVer").textContent=`Version: ${APP_VER}`;
 // when a newer version has been fetched in the background, offer it straight away
 // only when an update replaces an older version (not the very first install), and never mid-game

@@ -173,10 +173,11 @@ body:not([data-mode="practice"]) .only-practice{display:none!important}
 .games2{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:5px}
 .games2 button{min-height:42px;border:0;border-radius:10px;background:none;font:700 15px var(--body);color:var(--muted);line-height:1.1}
 .games2 button.on{background:var(--gold);color:var(--onacc)}
+.games2 button:last-child:nth-child(3n+1){grid-column:1/-1}
 body.alt #outSel{display:none}
 body.alt .gopts{grid-template-columns:1fr}
 </style>
-<div class="games2 only-match" role="group" aria-label="Other games"><button type="button" data-k="cricket">Cricket</button><button type="button" data-k="killer">Killer</button><button type="button" data-k="shanghai">Shanghai</button><button type="button" data-k="ct">Checkout trainer</button><button type="button" data-k="c121">121</button><button type="button" data-k="c40">Catch 40</button><button type="button" data-k="bobs">Bob's 27</button><button type="button" data-k="atc">Round the Clock</button><button type="button" data-k="halve">Halve-It</button></div>
+<div class="games2 only-match" role="group" aria-label="Other games"><button type="button" data-k="cricket">Cricket</button><button type="button" data-k="killer">Killer</button><button type="button" data-k="shanghai">Shanghai</button><button type="button" data-k="ct">Checkout trainer</button><button type="button" data-k="c121">121</button><button type="button" data-k="c40">Catch 40</button><button type="button" data-k="bobs">Bob's 27</button><button type="button" data-k="atc">Round the Clock</button><button type="button" data-k="dar">Round the Doubles</button><button type="button" data-k="halve">Halve-It</button></div>
 <p class="tip only-match" id="kRules" hidden style="margin:0"></p>
 <style>
 .pcount{display:grid;grid-template-columns:auto repeat(4,minmax(0,1fr));gap:6px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:5px 5px 5px 12px}
@@ -622,7 +623,7 @@ summary{cursor:pointer;font:600 15px var(--body)}
   #cpVs .who{display:block;font:600 11px var(--body);color:var(--muted)}
   </style>
   <div class="cpbar"><select id="cpSel" aria-label="Player"></select>
-    <select id="cgSel" aria-label="Game"><option value="x01">All 01 games</option><option value="g101">101</option><option value="g301">301</option><option value="g501">501</option><option value="g701">701</option><option value="g1001">1001</option><option value="cricket">Cricket</option><option value="killer">Killer</option><option value="shanghai">Shanghai</option><option value="ct">Checkout trainer</option><option value="c121">121</option><option value="c40">Catch 40</option><option value="bobs">Bob's 27</option><option value="atc">Round the Clock</option><option value="halve">Halve-It</option><option value="dd">Doubles drill</option><option value="sd">Scoring drill</option></select></div>
+    <select id="cgSel" aria-label="Game"><option value="x01">All 01 games</option><option value="g101">101</option><option value="g301">301</option><option value="g501">501</option><option value="g701">701</option><option value="g1001">1001</option><option value="cricket">Cricket</option><option value="killer">Killer</option><option value="shanghai">Shanghai</option><option value="ct">Checkout trainer</option><option value="c121">121</option><option value="c40">Catch 40</option><option value="bobs">Bob's 27</option><option value="atc">Round the Clock</option><option value="dar">Round the Doubles</option><option value="halve">Halve-It</option><option value="dd">Doubles drill</option><option value="sd">Scoring drill</option></select></div>
   <div class="cpbar" style="grid-template-columns:1fr"><select id="cvSel" aria-label="Against"><option value="">Against everyone</option></select></div>
   <div class="tiles" id="cpTiles"></div>
   <p id="cpWeek"></p>
@@ -725,6 +726,13 @@ summary{cursor:pointer;font:600 15px var(--body)}
 .winstats dt{font:600 12px var(--body);color:var(--muted)}
 .winstats dd{margin:2px 0 0;font:800 26px var(--display);font-variant-numeric:tabular-nums}
 .wincard .go{width:100%;min-height:52px;border:0;border-radius:12px;background:var(--gold);color:var(--onacc);font:700 17px var(--body)}
+#winExtra:empty{display:none}
+.dgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;width:100%}
+.dgrid div{background:var(--panel2);border-radius:8px;padding:4px 2px;text-align:center;font:600 11px var(--body);color:var(--muted);line-height:1.15}
+.dgrid div b{display:block;font:800 17px/1 var(--display);color:var(--fg)}
+.dgrid div.one{box-shadow:inset 0 0 0 2px var(--green)}.dgrid div.bad{box-shadow:inset 0 0 0 2px var(--red)}
+.dgnote{margin:6px 0 0;font:500 12.5px var(--body);color:var(--muted)}
+.dbl.ord div{grid-template-columns:3.2em minmax(0,1fr) 9.5em}
 .winscore{margin:0;color:var(--muted);font-size:14px}
 .wincard .sec,.btnrow button{width:100%;min-height:48px;border-radius:12px;border:1.5px solid var(--line);background:var(--panel2);color:var(--fg);font:700 16px var(--body)}
 @media (prefers-reduced-motion:no-preference){.wincard{animation:pop .45s cubic-bezier(.2,1.4,.4,1)}@keyframes pop{from{transform:scale(.85);opacity:0}}}
@@ -738,6 +746,7 @@ summary{cursor:pointer;font:600 15px var(--body)}
     <div class="winout" id="winOut">40</div>
     <div class="windarts" id="winDarts"></div>
     <dl class="winstats"><div><dt id="wsL1">Darts</dt><dd id="wsDarts">0</dd></div><div><dt id="wsL2">3-dart avg</dt><dd id="wsAvg">0</dd></div><div><dt id="wsL3">Best turn</dt><dd id="wsBest">0</dd></div></dl>
+    <div id="winExtra"></div>
     <p class="winscore" id="winScore"></p>
     <button class="go" id="winNext" type="button">Next leg</button>
     <button class="sec" id="winShare" type="button" hidden>Share result</button>
@@ -1104,7 +1113,7 @@ function showWin(p,total,dartsTxt,aw){
   winLabels("Darts","3-dart avg","Best turn");$("#winShare").hidden=true;
   if(G.prac){
     const dd=G.prac.dd,pct=dd?Math.round(100/dd):0;winCtx={p,match:false,total,prac:true};winOpen=true;
-    $("#winKick").textContent=`Practice · ${G.start} · double out`;
+    $("#winExtra").innerHTML="";$("#winKick").textContent=`Practice · ${G.start} · double out`;
     $("#winTitle").textContent=`${p.name}: ${p.legDarts}-dart leg`;
     $("#winOut").textContent=total;$("#winDarts").textContent=dartsTxt;
     $("#wsDarts").textContent=p.legDarts;$("#wsAvg").textContent=p.legDarts?(p.legScored/p.legDarts*3).toFixed(1):"0";$("#wsBest").textContent=p.legBest||0;
@@ -1113,7 +1122,7 @@ function showWin(p,total,dartsTxt,aw){
     $("#winBox").hidden=false;$("#winNext").focus();confetti();result(`${p.name}: ${total} checkout in ${p.legDarts} darts.`,"ok");return;
   }
   aw=aw||{setWon:false,match:p.legs>=G.bestOf};const match=aw.match;winCtx={p,match,setWon:aw.setWon};winOpen=true;
-  $("#winKick").textContent=G.out==="double"?"Game shot · double out":"Game shot";
+  $("#winExtra").innerHTML="";$("#winKick").textContent=G.out==="double"?"Game shot · double out":"Game shot";
   $("#winTitle").textContent=`${p.name} wins the ${match&&G.bestOf>1?"match":aw.setWon?"set":G.bestOf>1?"leg":"game"}`;
   $("#winOut").textContent=total;$("#winDarts").textContent=dartsTxt;
   $("#wsDarts").textContent=p.legDarts;$("#wsAvg").textContent=p.legDarts?(p.legScored/p.legDarts*3).toFixed(1):"0";$("#wsBest").textContent=p.legBest||0;
@@ -1776,6 +1785,29 @@ K.atc={name:"Round the Clock",race:true,rules:"Hit 1, then 2, all the way to 20,
   career(rs,won){const d=rs.filter(r=>r.done);return{tiles:[[`${won}/${rs.length}`,"Games won"],[d.length?f1(sumF(d,"darts")/d.length):"–","Avg darts to finish"],[d.length?Math.min(...d.map(r=>r.darts)):"–","Best (darts)"],[pctS(sumF(rs,"hits"),sumF(rs,"darts")),"Hit rate"]],
     series:d.map(r=>({v:r.darts,r})),title:"Darts to go round the board (lower is better)",fmt:v=>String(Math.round(v))}}};
 
+
+/* Round the Doubles: D1 to D20 then the bull; only the double counts. Every dart is a go at the double you're on */
+const DAR=[...Array(20)].map((_,i)=>i+1).concat(25);
+function darGrid(p){const t=p.dbl||{};return`<div class="dgrid">${DAR.map(n=>{const[a,h]=t[n]||[0,0];return`<div class="${h&&a===1?"one":a>=9?"bad":""}">${dShort(n)}<b>${h?a:a?a+"+":"–"}</b></div>`}).join("")}</div>`}
+K.dar={name:"Round the Doubles",race:true,rules:"Hit D1, then D2, all the way to D20, then the bull. Only the double counts. It counts your darts and your hit rate on every double. First round the board wins.",
+  init(p){p.dg=0;p.dhits=0},
+  dart(p,d){if(p.dg>20)return;const t=DAR[p.dg];dblChance(p,t===25?50:t*2,d);if(d.m===2&&d.n===t){p.dg++;p.dhits++;p.tdh=(p.tdh||0)+1}},
+  winner:()=>G.players[G.cur].dg>20?G.cur:null,
+  endTurn:p=>{const h=G.turn.filter(d=>d.m===2).length;return{score:`${h} hit`,lf:p.dg>20?"round!":`on ${dShort(DAR[p.dg])}`}},
+  status:p=>p.dg>20?`${p.name} is round the doubles`:`${p.name} needs ${dName(DAR[p.dg])}`,
+  big:p=>p.dg>20?"✓":dShort(DAR[p.dg]),label:p=>p.dg>20?"Round the doubles":`Next: ${dName(DAR[p.dg])} · ${p.dg}/21 done`,
+  meta:p=>[`Darts ${p.legDarts}`,`Hit rate ${pctS(p.dhits,p.legDarts)}`],
+  aim(p){const t=DAR[Math.min(20,p.dg)],a=(p.dbl&&p.dbl[t])||[0,0];return{d:{n:t,m:2},hit:{n:t,m:2},hitLabel:dShort(t),head:`double ${p.dg+1} of 21`,text:`Only ${dName(t)} counts. Darts at it so far: ${a[0]}. Whole game: ${p.dhits} hit from ${p.legDarts} (${pctS(p.dhits,p.legDarts)}).`}},
+  lead(){const ps=G.players;if(ps.length<2)return"";const b=Math.max(...ps.map(p=>p.dg)),l=ps.filter(p=>p.dg===b);const on=b>20?"finished":`on ${dShort(DAR[b])}`;return l.length>1?`This leg: level, ${on}`:`This leg: ${l[0].name} ahead, ${on}`},
+  stats:{head:["Hit rate","Doubles","Darts","Legs"],row:p=>[pctS(p.tdh||0,p.darts),p.tdh||0,p.darts,p.legs]},
+  legTxt:p=>`${p.legDarts} darts`,
+  win(p){const t=p.dbl||{},rows=DAR.map(n=>({n,a:(t[n]||[0,0])[0]})).filter(r=>r.a),worst=rows.slice().sort((x,y)=>y.a-x.a)[0],ones=rows.filter(r=>r.a===1).length;
+    return{out:p.legDarts,sub:"darts to hit every double",labels:["Hit rate","First-dart hits","Toughest"],vals:[pctS(p.dhits,p.legDarts),`${ones}/21`,worst?`${dShort(worst.n)} (${worst.a})`:"–"],
+      extra:darGrid(p)+`<p class="dgnote">Darts taken on each double. Green: first dart. Red: 9 or more.</p>`}},
+  rec:p=>({hits:p.dhits,done:p.dg>20?1:0}),pb:{f:r=>r.done?-r.darts:-1e9,label:"Round the Doubles",fmt:v=>`${-v} darts`,ok:r=>r.done},
+  career(rs,won){const d=rs.filter(r=>r.done);return{tiles:[[`${won}/${rs.length}`,"Games won"],[d.length?f1(sumF(d,"darts")/d.length):"–","Avg darts to finish"],[d.length?Math.min(...d.map(r=>r.darts)):"–","Best (darts)"],[pctS(sumF(rs,"hits"),sumF(rs,"darts")),"Hit rate"]],
+    series:d.map(r=>({v:r.darts,r})),title:"Darts to hit every double (lower is better)",fmt:v=>String(Math.round(v))}}};
+
 /* Halve-It: a target each round; score what you hit on it, hit nothing and your score halves */
 const HV=[15,16,"D",17,18,"T",19,20,"B"];
 const hvName=t=>t==="D"?"Any double":t==="T"?"Any treble":t==="B"?"Bull":String(t);
@@ -1931,7 +1963,7 @@ function finishAlt(w){
   $("#winKick").textContent=E.name;
   $("#winTitle").textContent=`${p.name} wins the ${match&&G.bestOf>1?"match":aw.setWon?"set":G.bestOf>1?"leg":"game"}`;
   $("#winOut").textContent=W.out;$("#winDarts").textContent=W.sub;winLabels(...W.labels);
-  $("#wsDarts").textContent=W.vals[0];$("#wsAvg").textContent=W.vals[1];$("#wsBest").textContent=W.vals[2];
+  $("#wsDarts").textContent=W.vals[0];$("#wsAvg").textContent=W.vals[1];$("#wsBest").textContent=W.vals[2];$("#winExtra").innerHTML=W.extra||"";
   $("#winScore").textContent=matchLine()||(G.players.length>1?G.players.map(q=>`${q.name} ${E.big(q)}`).join(" · "):"");
   $("#winNext").textContent=match?"New game":aw.setWon?"Next set":"Next leg";$("#winShare").hidden=!match;
   $("#winBox").hidden=false;$("#winNext").focus();confetti();
@@ -2059,16 +2091,20 @@ function renderCareer(){
   $("#cpTiles").innerHTML=C.tiles.map(([v,l])=>`<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
   $("#cpWeek").textContent=weekLine(rs,kk);
   $("#cpChart").innerHTML=C.series.length>=2?`<h3>${C.title}</h3>${lineChart(C.series.slice(-20),C.fmt,false)}<div class="cptip" id="cpTip">${esc(cpTip)}</div>`:"";
-  renderDoubles(all);
+  renderDoubles(kk==="dar"?rs:all,kk==="dar");
   $("#cpNote").textContent=n?`${n} ${kk==="x01"?"leg":"game"}${n===1?"":"s"} saved for ${names.get(sel.value)}. Every finished leg in the Match tab is saved by player name, so keep names the same.`:
     `No finished ${kk==="x01"?"01 legs":KIND_NAME[kk]+" games"} for ${names.get(sel.value)||"this player"} yet. Every finished leg in the Match tab is saved by player name.`;
   const del=$("#cpDel");del.classList.remove("sure");del.textContent="Delete this player's history";del.disabled=!H.legs.some(r=>nkey(r.name)===sel.value);
 }
 /* doubles breakdown: every dart thrown with a finishing double left counts as a go at that double (01, checkout games, Bob's 27) */
 function doublesOf(rs){const t={};rs.forEach(r=>{if(r.dbl)Object.entries(r.dbl).forEach(([n,[a,h]])=>{const x=t[n]||(t[n]=[0,0]);x[0]+=a;x[1]+=h})});return t}
-function renderDoubles(rs){
+function renderDoubles(rs,ord){
   const t=doublesOf(rs),rows=Object.entries(t).filter(([,v])=>v[0]>0).sort((a,b)=>b[1][0]-a[1][0]).slice(0,12),box=$("#cpDbl");
   if(!rows.length){box.innerHTML="";return}
+  if(ord){const nm=n=>+n===25?"Bull":"D"+n,list=DAR.map(n=>[n,t[n]||[0,0]]).filter(([,v])=>v[0]),got=list.filter(([,v])=>v[1]),
+      best=got.slice().sort((a,b)=>b[1][1]/b[1][0]-a[1][1]/a[1][0])[0],worst=list.slice().sort((a,b)=>a[1][1]/a[1][0]-b[1][1]/b[1][0])[0];
+    box.innerHTML=`<h3>Every double: hit rate and darts per hit</h3><div class="dbl ord">${list.map(([n,[a,h]])=>`<div><span class="dn">${nm(n)}</span><span class="db"><i style="width:${Math.round(h/a*100)}%"></i></span><span class="dv">${Math.round(h/a*100)}% · ${h?(a/h).toFixed(1)+" darts":a+" darts, no hit"}</span></div>`).join("")}</div>`+
+      (best&&worst?`<p class="tip" style="margin:8px 0 0">Best: <b>${nm(best[0])}</b> at ${Math.round(best[1][1]/best[1][0]*100)}%. Needs work: <b>${nm(worst[0])}</b> at ${Math.round(worst[1][1]/worst[1][0]*100)}%.</p>`:"");return}
   const nm=n=>+n===25?"Bull":"D"+n,cand=rows.filter(([,v])=>v[0]>=10).sort((a,b)=>b[1][1]/b[1][0]-a[1][1]/a[1][0])[0];
   box.innerHTML=`<h3>Doubles: hits out of goes</h3><div class="dbl">${rows.map(([n,[a,h]])=>`<div><span class="dn">${nm(n)}</span><span class="db"><i style="width:${Math.round(h/a*100)}%"></i></span><span class="dv">${h}/${a} · ${Math.round(h/a*100)}%</span></div>`).join("")}</div>`+
     (cand?`<p class="tip" style="margin:8px 0 0">Best double with 10+ goes: <b>${nm(cand[0])}</b> at ${Math.round(cand[1][1]/cand[1][0]*100)}%.${+P.fav===+cand[0]?" It's already your favourite.":""}</p>${+P.fav===+cand[0]?"":`<div class="btnrow" style="margin-top:8px"><button type="button" id="cpFav" data-n="${cand[0]}">Make ${nm(cand[0])} my favourite double</button></div>`}`:`<p class="tip" style="margin:8px 0 0">After 10 goes at a double, the app suggests your best one as your favourite.</p>`);
@@ -2147,6 +2183,7 @@ async function shareCard(){
   if(k==="x01"){head=["Avg","180s","140+","Best out"];row=p=>[p.darts?(p.scored/p.darts*3).toFixed(1):"–",p.t180,p.t140,p.hiOut||"–"]}
   else if(k==="cricket"){head=["MPR","Marks","Darts","Legs"];row=p=>[p.darts?((p.tmarks||0)/p.darts*3).toFixed(2):"–",p.tmarks||0,p.darts,p.legs]}
   else if(k==="atc"){head=["Hit rate","Hits","Darts","Legs"];row=p=>[p.darts?Math.round((p.thits||0)/p.darts*100)+"%":"–",p.thits||0,p.darts,p.legs]}
+  else if(K[k]&&K[k].stats&&k!=="bobs"){head=K[k].stats.head;row=K[k].stats.row}
   else{head=["Score","Doubles","Hit rate","Legs"];row=p=>[p.dead?"out":p.bs,p.tdh||0,p.darts?Math.round((p.tdh||0)/p.darts*100)+"%":"–",p.legs]}
   yy=Math.max(yy+40,720);const cx=[64,470,640,800,W-64];
   g.fillStyle="#183564";g.fillRect(40,yy-50,W-80,90+ps.length*92);
@@ -2204,7 +2241,7 @@ function loadQr(){return window.qrcode?Promise.resolve():new Promise((ok,no)=>{c
 $("#shareQrBtn").onclick=async()=>{const box=$("#shareQr");if(!box.hidden){box.hidden=true;$("#shareQrBtn").textContent="Show QR code";return}
   try{await loadQr();const q=window.qrcode(0,"M");q.addData(SHARE_URL);q.make();box.innerHTML=q.createSvgTag({cellSize:4,margin:0,scalable:true});box.hidden=false;$("#shareQrBtn").textContent="Hide QR code";shareNote("Get them to point their phone camera at this, then tap the link.")}
   catch(e){shareNote("Couldn't make the QR code. Use Share link instead.")}};
-const APP_VER="29 Dec 2026 · stats open on you";
+const APP_VER="29 Dec 2026 · Round the Doubles";
 $("#appVer").textContent=`Version: ${APP_VER}`;
 // when a newer version has been fetched in the background, offer it straight away
 // only when an update replaces an older version (not the very first install), and never mid-game

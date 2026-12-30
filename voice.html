@@ -1772,13 +1772,14 @@ K.bobs={name:"Bob's 27",rules:"Start on 27. Three darts at D1, then D2, up to D2
 const ATC_N=i=>i<20?String(i+1):i===20?"25":"Bull",ATC_LONG=i=>i<20?String(i+1):i===20?"the 25 (outer bull)":"the bull";
 const atcHit=(i,d)=>i<20?d.n===i+1&&d.m>=1&&d.m<=3:i===20?d.n===25&&d.m===1:d.n===25&&d.m===2;
 function atcGrid(p){const sd=p.sd||[];return`<div class="dgrid g5">${Array.from({length:22},(_,i)=>{const a=sd[i]||0;return`<div class="${a===1?"one":a>=6?"bad":""}">${ATC_N(i)}<b>${a||"–"}</b></div>`}).join("")}</div>`}
-K.atc={name:"Round the Clock",race:true,rules:"Hit 1, then 2, all the way to 20, then the 25 and the bull to finish. A double moves you on two numbers and a treble three, so treble 1 takes you to 4. You can't skip the 25 or the bull. First round the board wins.",
-  init(p){p.tg=0;p.hits=0;p.th=0;p.sd=[]},
-  dart(p,d){if(p.tg>21)return;p.sd=p.sd||[];p.sd[p.tg]=(p.sd[p.tg]||0)+1;if(!atcHit(p.tg,d))return;p.tg=p.tg<20?Math.min(20,p.tg+d.m):p.tg+1;p.hits++;p.th=(p.th||0)+1;p.thits=(p.thits||0)+1},
+K.atc={name:"Round the Clock",race:true,rules:"Hit 1, then 2, all the way to 20, then the 25 and the bull to finish. A double moves you on two numbers and a treble three, so treble 1 takes you to 4. You can't skip the 25 or the bull. Hit all three darts and you keep going until you miss. First round the board wins.",
+  init(p){p.tg=0;p.hits=0;p.th=0;p.sd=[];p.run=false;p.miss=false},
+  dart(p,d){if(p.tg>21)return;p.sd=p.sd||[];p.sd[p.tg]=(p.sd[p.tg]||0)+1;if(!atcHit(p.tg,d)){p.miss=true;return p.run?{end:true}:undefined}p.tg=p.tg<20?Math.min(20,p.tg+d.m):p.tg+1;p.hits++;p.th=(p.th||0)+1;p.thits=(p.thits||0)+1},
   winner:()=>G.players[G.cur].tg>21?G.cur:null,
-  endTurn(p){const h=p.th||0;p.th=0;return{score:`${h} hit`,lf:p.tg>21?"round!":`on ${ATC_N(p.tg)}`}},
+  endTurn(p){const h=p.th||0;p.th=0;p.go=!p.miss&&p.tg<=21;p.run=p.go;p.miss=false;return{score:`${h} hit`,lf:p.tg>21?"round!":`on ${ATC_N(p.tg)}`}},
+  again:p=>!!p.go,
   status:p=>p.tg>21?`${p.name} is round`:`${p.name} needs ${ATC_LONG(p.tg)}`,
-  big:p=>p.tg>21?"✓":ATC_N(p.tg),label:p=>p.tg>21?"Round the board":"Next: "+ATC_LONG(p.tg),
+  big:p=>p.tg>21?"✓":ATC_N(p.tg),label:p=>p.tg>21?"Round the board":(p.run?"On a run, keep going until you miss · ":"")+"Next: "+ATC_LONG(p.tg),
   meta:p=>[`Darts ${p.legDarts}`,`Hits ${p.hits}`],
   aim(p){const t=Math.min(21,p.tg);return{d:t===20?{n:25,m:1}:t===21?{n:25,m:2}:{n:t+1,m:1},hit:t===20?{n:25,m:1}:t===21?{n:25,m:2}:{n:t+1,m:1},hitLabel:ATC_N(t),head:"aim for",
     text:t<20?`Single ${t+1} moves you on one, double ${t+1} two, treble ${t+1} three.`:t===20?"The outer bull (25) only.":"The bull (50) to finish."}},
@@ -1953,6 +1954,7 @@ function altEndTurn(won){
   G.log.push({who:i,alt:true,score,lf,darts:G.turn.map(slotLab).join(" "),ds:G.turn.map(d=>[d.n,d.m])});
   p.last=score;G.turn=[];const tmk=p.tmk||0;p.tmk=0;
   if(won){save();return}
+  if(E.again&&E.again(p)){save();render();result(`${p.name}: ${score}. Three in a row, keep going! ${E.status(p)}.`,"ok");return}
   const ps=G.players,isDone=q=>E.done?E.done(q):false;
   if(ps.every(isDone)){save();render();finishAlt(E.final?E.final():i);return}
   let n=G.cur;do{n=(n+1)%ps.length}while(isDone(ps[n]));G.cur=n;
@@ -2250,7 +2252,7 @@ function loadQr(){return window.qrcode?Promise.resolve():new Promise((ok,no)=>{c
 $("#shareQrBtn").onclick=async()=>{const box=$("#shareQr");if(!box.hidden){box.hidden=true;$("#shareQrBtn").textContent="Show QR code";return}
   try{await loadQr();const q=window.qrcode(0,"M");q.addData(SHARE_URL);q.make();box.innerHTML=q.createSvgTag({cellSize:4,margin:0,scalable:true});box.hidden=false;$("#shareQrBtn").textContent="Hide QR code";shareNote("Get them to point their phone camera at this, then tap the link.")}
   catch(e){shareNote("Couldn't make the QR code. Use Share link instead.")}};
-const APP_VER="29 Dec 2026 · Round the Clock record";
+const APP_VER="30 Dec 2026 · Round the Clock: keep going";
 $("#appVer").textContent=`Version: ${APP_VER}`;
 // when a newer version has been fetched in the background, offer it straight away
 // only when an update replaces an older version (not the very first install), and never mid-game

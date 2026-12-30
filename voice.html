@@ -929,7 +929,7 @@ try{const s=JSON.parse(localStorage.getItem("ochePractice")||"null");if(s&&Array
 try{const s=JSON.parse(localStorage.getItem("ocheCaller")||"null");
   if(s&&s.G&&s.G.players){G=s.G;if(!Array.isArray(G.turn))G.turn=[];G.v=2}
   if(s&&Array.isArray(s.U))window.__savedUndo=s.U;
-  if(s&&s.P){Object.assign(P,s.P);if(!s.P.gap)P.gap=1200;if(s.P.v!==3){P.call=false;P.v=3}}}catch(e){}
+  if(s&&s.P){Object.assign(P,s.P);if(s.P.v4!==1){if(P.engine==="dictation"&&!P.engineChosen)P.engine="builtin";P.v4=1}if(!s.P.gap)P.gap=1200;if(s.P.v!==3){P.call=false;P.v=3}}}catch(e){}
 let undoStack=(window.__savedUndo||[]).filter(u=>u&&u.g);
 // saving to the phone is batched (at most every 0.6 s, and always when leaving the page),
 // and only the last 12 "Go back" steps are kept on disk, so long matches stay light
@@ -941,7 +941,7 @@ const save=()=>{if(!saveT)saveT=setTimeout(saveNow,600)};
 addEventListener("pagehide",()=>saveNow());
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")saveNow()});
 // every change is recorded with a plain description of what "Go back" would remove
-const snap=what=>{undoStack.push({g:JSON.stringify(G),what:what||"the last entry"});if(undoStack.length>60)undoStack.shift()};
+const snap=what=>{undoStack.push({g:JSON.stringify(G),what:what||"the last entry"});if(undoStack.length>30)undoStack.shift()};
 OUTMODE=G.out;
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 if(!G.mid&&!G.prac)G.mid=uid();
@@ -1000,7 +1000,7 @@ function clLoad(fresh){setCaller();if(CL.p&&!fresh)return CL.p;
 function clCtx(){if(typeof eng!=="undefined"&&eng.ctx&&eng.ctx.state!=="closed")return eng.ctx;if(!CL.ac){const AC=window.AudioContext||window.webkitAudioContext;CL.ac=new AC()}return CL.ac}
 function clBuf(ctx,key){const hit=CL.cache.get(key);if(hit)return Promise.resolve(hit);const e=CL.idx[key];if(!e)return Promise.resolve(null);
   const ab=CL.bin.slice(e[0],e[0]+e[1]);
-  return new Promise((ok,no)=>{const pr=ctx.decodeAudioData(ab,ok,no);if(pr&&pr.then)pr.then(ok,no)}).then(b=>{CL.cache.set(key,b);if(CL.cache.size>60)CL.cache.delete(CL.cache.keys().next().value);return b})}
+  return new Promise((ok,no)=>{const pr=ctx.decodeAudioData(ab,ok,no);if(pr&&pr.then)pr.then(ok,no)}).then(b=>{CL.cache.set(key,b);if(CL.cache.size>16)CL.cache.delete(CL.cache.keys().next().value);return b})}
 const usePhoneVoice=()=>!!(P.voice&&!P.voice.startsWith("rec"));
 let clT=0,clEndT=null,clOut=null;
 const scoreKey=(v,bust)=>bust?"bust":v===0?"noscore":v>0&&v<=180?"n"+v:null;
@@ -1295,11 +1295,11 @@ function onEngineText(t){
 const LIVE_KEY="ocheEngineLive";
 const markLive=on=>{try{on?localStorage.setItem(LIVE_KEY,String(Date.now())):localStorage.removeItem(LIVE_KEY)}catch(e){}};
 addEventListener("pagehide",()=>markLive(false));
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")CL.cache.clear()});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")markLive(false);else if(eng.on)markLive(true)});
 (()=>{try{if(!localStorage.getItem(LIVE_KEY))return;markLive(false);
   const n=(+localStorage.getItem("ocheEngineCrashes")||0)+1;localStorage.setItem("ocheEngineCrashes",String(n));
-  if(n>=2&&(P.engine||"builtin")==="builtin"){P.engine="dictation";localStorage.setItem("ocheEngineCrashes","0");save();
-    setTimeout(()=>{$("#engSel").value="dictation";result("The page restarted while the built-in listener was on, so this phone may not have enough memory for it. Switched to iPhone dictation. You can switch back under Players and voice.","err")},300)}}catch(e){}})();
+  if((P.engine||"builtin")==="builtin")setTimeout(()=>result("The app restarted while the mic was on. Tap the mic to carry on listening. Your game is saved.","err"),300)}catch(e){}})();
 async function engineStart(){
   // everything that needs the tap happens first, before any waiting
   const AC=window.AudioContext||window.webkitAudioContext;
@@ -1353,7 +1353,7 @@ $("#micBtn").onclick=()=>{
   if(eng.on)engineStop();else engineStart();
 };
 $("#engSel").value=P.engine||"builtin";
-$("#engSel").onchange=e=>{P.engine=e.target.value;save();
+$("#engSel").onchange=e=>{P.engine=e.target.value;P.engineChosen=true;save();
   if(P.engine==="dictation"){if(eng.on)engineStop();micUI()}else{want=false;sessionId++;try{rec&&rec.abort()}catch(_){}live=false;cacheModel().catch(()=>{});engUI()}};
 // fetch the listener in the background straight away, so it's ready by the first tap
 setTimeout(()=>{if(useEngine())cacheModel().then(()=>engUI()).catch(()=>{})},800);
@@ -2252,11 +2252,11 @@ function loadQr(){return window.qrcode?Promise.resolve():new Promise((ok,no)=>{c
 $("#shareQrBtn").onclick=async()=>{const box=$("#shareQr");if(!box.hidden){box.hidden=true;$("#shareQrBtn").textContent="Show QR code";return}
   try{await loadQr();const q=window.qrcode(0,"M");q.addData(SHARE_URL);q.make();box.innerHTML=q.createSvgTag({cellSize:4,margin:0,scalable:true});box.hidden=false;$("#shareQrBtn").textContent="Hide QR code";shareNote("Get them to point their phone camera at this, then tap the link.")}
   catch(e){shareNote("Couldn't make the QR code. Use Share link instead.")}};
-const APP_VER="30 Dec 2026 · Round the Clock: keep going";
+const APP_VER="30 Dec 2026 · mic and restart fix";
 $("#appVer").textContent=`Version: ${APP_VER}`;
 // when a newer version has been fetched in the background, offer it straight away
 // only when an update replaces an older version (not the very first install), and never mid-game
-if("serviceWorker" in navigator){const hadSW=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(hadSW&&!window.__reloaded&&!gameStarted()&&$("#namesBox").hidden){window.__reloaded=1;location.reload()}})}
+// updates are picked up the next time the app is opened, never by restarting it mid-session
 $("#bkSave").onclick=async()=>{
   saveNow();if(MODE==="practice")savePX();
   const data={};["ocheCaller","ochePractice",HKEY,TKEY].forEach(k=>{const v=localStorage.getItem(k);if(v!==null)data[k]=v});

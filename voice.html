@@ -1287,7 +1287,7 @@ function engineLoad(){
     if(!window.Vosk)throw new Error("engine script failed");
     const m=await modelURL();
     try{eng.model=await Vosk.createModel(m.url,-1)}finally{if(m.temp)URL.revokeObjectURL(m.url)}   // let go of our copy once the engine has it
-    if(eng.model.on)eng.model.on("error",()=>{eng.state="failed";eng.on=false;engUI();result("The built-in listener stopped. Switched to iPhone dictation; tap the mic to carry on.","err");P.engine="dictation";$("#engSel").value="dictation";save()});
+    if(eng.model.on)eng.model.on("error",()=>{engineRelease();eng.state="failed";engUI();result("The built-in listener stopped. Switched to iPhone dictation; tap the mic to carry on.","err");P.engine="dictation";$("#engSel").value="dictation";save()});
     eng.state="ready";engUI();return eng.model;
   })().catch(e=>{eng.state="failed";eng.loadP=null;engUI();
     result("The built-in listener couldn't load, so the app is using iPhone dictation instead.","err");throw e});
@@ -1351,7 +1351,11 @@ function engUI(){
     :eng.state==="loading"?`Getting the listener ready… ${eng.pct}% (first time only)`
     :!ctxOk?"Tap the mic to keep listening":"Listening. Just say your darts";
 }
-function dictationFallback(){P.engine="dictation";$("#engSel").value="dictation";save();want=true;tapNeeded=false;failCount=0;inGesture=true;freshSession();inGesture=false;micUI()}
+function engineRelease(){eng.on=false;markLive(false);try{localStorage.removeItem("ocheEngineLoading")}catch(e){}
+  try{eng.stream&&eng.stream.getTracks().forEach(t=>t.stop())}catch(e){}eng.stream=null;
+  try{eng.src&&eng.src.disconnect()}catch(e){}eng.src=null;try{eng.node&&(eng.node.onaudioprocess=null,eng.node.disconnect())}catch(e){}eng.node=null;
+  try{eng.rec&&eng.rec.remove()}catch(e){}eng.rec=null;try{eng.model&&eng.model.terminate()}catch(e){}eng.model=null;eng.loadP=null;if(eng.state!=="failed")eng.state="idle";$("#lvl").style.width="0"}
+function dictationFallback(){engineRelease();P.engine="dictation";$("#engSel").value="dictation";save();want=true;tapNeeded=false;failCount=0;inGesture=true;freshSession();inGesture=false;micUI()}
 // iPhone pauses audio for calls, Siri or the lock screen: pick up again on return or on any tap
 const wakeAudio=()=>{if(useEngine()&&eng.on&&eng.ctx&&eng.ctx.state!=="running"){eng.ctx.resume().then(engUI).catch(()=>{})}};
 // a stray script error must never leave the page dead: show it, keep going
@@ -1368,7 +1372,7 @@ $("#micBtn").onclick=()=>{
 };
 $("#engSel").value=P.engine||"builtin";
 $("#engSel").onchange=e=>{P.engine=e.target.value;P.engineChosen=true;try{localStorage.setItem("ocheEngineCrashes","0")}catch(_){}save();
-  if(P.engine==="dictation"){if(eng.on)engineStop();micUI()}else{want=false;sessionId++;try{rec&&rec.abort()}catch(_){}live=false;cacheModel().catch(()=>{});engUI()}};
+  if(P.engine==="dictation"){if(eng.on)engineStop();engineRelease();micUI()}else{want=false;sessionId++;try{rec&&rec.abort()}catch(_){}live=false;cacheModel().catch(()=>{});engUI()}};
 // fetch the listener in the background straight away, so it's ready by the first tap
 setTimeout(()=>{if(useEngine())cacheModel().then(()=>engUI()).catch(()=>{})},800);
 
@@ -2266,7 +2270,7 @@ function loadQr(){return window.qrcode?Promise.resolve():new Promise((ok,no)=>{c
 $("#shareQrBtn").onclick=async()=>{const box=$("#shareQr");if(!box.hidden){box.hidden=true;$("#shareQrBtn").textContent="Show QR code";return}
   try{await loadQr();const q=window.qrcode(0,"M");q.addData(SHARE_URL);q.make();box.innerHTML=q.createSvgTag({cellSize:4,margin:0,scalable:true});box.hidden=false;$("#shareQrBtn").textContent="Hide QR code";shareNote("Get them to point their phone camera at this, then tap the link.")}
   catch(e){shareNote("Couldn't make the QR code. Use Share link instead.")}};
-const APP_VER="1 Jan 2027 · listener label";
+const APP_VER="1 Jan 2027 · listener clean-up";
 $("#appVer").textContent=`Version: ${APP_VER}`;
 // when a newer version has been fetched in the background, offer it straight away
 // only when an update replaces an older version (not the very first install), and never mid-game

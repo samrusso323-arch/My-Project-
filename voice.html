@@ -425,6 +425,7 @@ body.alt .gopts{grid-template-columns:1fr}
   </button>
   <div class="heard">
     <b id="micState">Mic off. Tap to start listening</b>
+    <span class="engtag" id="engTag"></span>
     <span class="said" id="said">Say all three darts after you throw, like "20, 20, 20" or "treble 20, double 16"</span>
     <span class="res" id="res"></span>
     <span class="lvl" aria-hidden="true"><i id="lvl"></i></span>
@@ -732,6 +733,7 @@ summary{cursor:pointer;font:600 15px var(--body)}
 .dgrid div b{display:block;font:800 17px/1 var(--display);color:var(--fg)}
 .dgrid div.one{box-shadow:inset 0 0 0 2px var(--green)}.dgrid div.bad{box-shadow:inset 0 0 0 2px var(--red)}
 .dgrid.g5{grid-template-columns:repeat(5,minmax(0,1fr))}.dgrid.g5 div:nth-child(21){grid-column:2/span 2}.dgrid.g5 div:nth-child(22){grid-column:4/span 2}
+.engtag{display:block;font:600 12px var(--body);color:var(--muted);margin:1px 0 2px}.engtag.warn{color:var(--gold,#e8b04a)}.engtag button{font:700 12px var(--body);padding:2px 8px;margin-left:6px;border-radius:999px;min-height:0}
 .dgnote{margin:6px 0 0;font:500 12.5px var(--body);color:var(--muted)}
 .dbl.ord div{grid-template-columns:3.2em minmax(0,1fr) 9.5em}
 .winscore{margin:0;color:var(--muted);font-size:14px}
@@ -1011,7 +1013,8 @@ let clQ=Promise.resolve();
 function callOut(keys,fallback,fx){clQ=clQ.then(()=>callNow(keys,fallback,fx)).catch(()=>{});return clQ}
 let clFx=null;
 async function callNow(keys,fallback,fx){
-  keys=(keys||[]).filter(Boolean);fx=null;   // crowd reactions removedif(!keys.length&&!fallback&&!fx)return;
+  keys=(keys||[]).filter(Boolean);fx=null;   // crowd reactions removed
+  if(!keys.length&&!fallback)return;
   if(window.__calls)window.__calls.push((keys.join(" ")||(fallback?"(phone) "+fallback:""))+(fx?" +"+fx:""));
   const ok=await clLoad();let ctx=null;
   try{ctx=clCtx();if(ctx.state!=="running")await ctx.resume().catch(()=>{})}catch(e){ctx=null}
@@ -1027,7 +1030,7 @@ async function callNow(keys,fallback,fx){
     else if(keys.length&&fallback)say(fallback,true,true);
   }catch(e){if(!CL.retried){CL.retried=true;CL.p=null;CL.cache.clear();if(await clLoad(true))return callNow(keys,fallback,fx)}if(fallback)say(fallback,true,true)}
   if(ctx&&end>ctx.currentTime+.05){speaking=true;clearTimeout(quiet);clearTimeout(clEndT);   // the listener ignores the caller and the crowd
-    clEndT=setTimeout(()=>{speaking=false;setTimeout(()=>{consumed=norm(lastFull)},350)},(end-ctx.currentTime)*1000+250)}
+    clEndT=setTimeout(()=>{speaking=false;setTimeout(()=>{consumed=norm(lastFull)},350)},(end-ctx.currentTime)*1000+120)}
 }
 // the first tap anywhere wakes the page's audio (iPhones need a tap) and fetches the recordings
 addEventListener("pointerdown",()=>{try{const c=clCtx();c.resume();const s=c.createBufferSource();s.buffer=c.createBuffer(1,1,22050);s.connect(c.destination);s.start()}catch(e){}clLoad()},{once:true,passive:true});
@@ -1188,7 +1191,12 @@ function freshWords(full){const f=norm(full);if(f.length<=consumed.length)return
 function joinPieces(pieces){let text="";for(const raw of pieces){const t=raw.trim().replace(/\s+/g," ");if(!t)continue;
   const a=text.toLowerCase(),n=t.toLowerCase();
   if(!text)text=t;else if(n===a||n.startsWith(a+" "))text=t;else if(a.endsWith(" "+n))continue;else text=text+" "+t}return text}
-function micUI(){
+function engTagUI(){const t=$("#engTag");if(!t)return;
+  if(useEngine()){t.className="engtag";t.textContent="Built-in darts listener"}
+  else{t.className="engtag warn";t.innerHTML='iPhone dictation (can cut out)<button type="button" id="engBack">Use built-in</button>';
+    $("#engBack").onclick=e=>{e.stopPropagation();if(want){want=false;sessionId++;try{rec&&rec.abort()}catch(_){}live=false}
+      P.engine="builtin";P.engineChosen=true;try{localStorage.setItem("ocheEngineCrashes","0")}catch(_){}$("#engSel").value="builtin";save();engUI();result("Switched to the built-in darts listener. Tap the mic to start. Close other apps first if the phone is short of memory.","ok")}}}
+function micUI(){engTagUI();
   const b=$("#micBtn");b.classList.toggle("on",live);b.classList.toggle("tap",want&&!live&&tapNeeded);
   $("#micState").textContent=live?"Listening. Just say your darts":want?(tapNeeded?"Tap the mic to keep listening":"Starting the mic…"):"Mic off. Tap to start listening";
 }
@@ -1336,7 +1344,7 @@ async function engineStart(){
 }
 function engineStop(){eng.on=false;markLive(false);$("#lvl").style.width="0";clearTimeout(micBackT);{const k=P.micPause;P.micPause=true;micLetGo();P.micPause=k}try{eng.ctx&&eng.ctx.suspend()}catch(e){}engUI();result("Mic off. Tap it to start listening again.","ok")}
 function engUI(){
-  if(!useEngine()){micUI();return}
+  if(!useEngine()){micUI();return}engTagUI();
   const b=$("#micBtn"),ctxOk=!eng.ctx||eng.ctx.state==="running";
   b.classList.toggle("on",eng.on&&eng.state==="ready"&&ctxOk);b.classList.toggle("tap",eng.on&&!ctxOk);
   $("#micState").textContent=!eng.on?(eng.pct>0&&eng.pct<100?`Downloading the listener… ${eng.pct}% (first time only)`:"Mic off. Tap to start listening")
@@ -2258,7 +2266,7 @@ function loadQr(){return window.qrcode?Promise.resolve():new Promise((ok,no)=>{c
 $("#shareQrBtn").onclick=async()=>{const box=$("#shareQr");if(!box.hidden){box.hidden=true;$("#shareQrBtn").textContent="Show QR code";return}
   try{await loadQr();const q=window.qrcode(0,"M");q.addData(SHARE_URL);q.make();box.innerHTML=q.createSvgTag({cellSize:4,margin:0,scalable:true});box.hidden=false;$("#shareQrBtn").textContent="Hide QR code";shareNote("Get them to point their phone camera at this, then tap the link.")}
   catch(e){shareNote("Couldn't make the QR code. Use Share link instead.")}};
-const APP_VER="1 Jan 2027 · mic crash fix";
+const APP_VER="1 Jan 2027 · listener label";
 $("#appVer").textContent=`Version: ${APP_VER}`;
 // when a newer version has been fetched in the background, offer it straight away
 // only when an update replaces an older version (not the very first install), and never mid-game

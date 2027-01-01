@@ -696,6 +696,7 @@ summary{cursor:pointer;font:600 15px var(--body)}
   <p class="bkst" id="appState"></p>
   <p class="tip" id="appVer" style="margin:2px 0 0"></p>
   <p class="tip" id="appHow"></p>
+  <p class="tip" id="micRep" style="user-select:text;-webkit-user-select:text"></p><div class="btnrow"><button type="button" id="micRepCopy">Copy mic report</button></div>
   <div class="sharebox">
     <div class="shareh">Share the app</div>
     <div class="btnrow"><button type="button" id="shareBtn">Share link</button><button type="button" id="shareCopy">Copy link</button><button type="button" id="shareQrBtn">Show QR code</button></div>
@@ -1284,7 +1285,7 @@ function engineLoad(){
   eng.state="loading";engUI();
   eng.loadP=(async()=>{
     if(!window.Vosk){for(const src of ENGINE.js){try{await loadScript(src);if(window.Vosk)break}catch(e){}}}
-    if(!window.Vosk)throw new Error("engine script failed");
+    if(!window.Vosk)throw new Error("engine script failed");crumb("script");
     const m=await modelURL();
     try{eng.model=await Vosk.createModel(m.url,-1)}finally{if(m.temp)URL.revokeObjectURL(m.url)}   // let go of our copy once the engine has it
     if(eng.model.on)eng.model.on("error",()=>{engineRelease();eng.state="failed";engUI();result("The built-in listener stopped. Switched to iPhone dictation; tap the mic to carry on.","err");P.engine="dictation";$("#engSel").value="dictation";save()});
@@ -1306,24 +1307,28 @@ addEventListener("pagehide",()=>{markLive(false);try{localStorage.removeItem("oc
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")CL.cache.clear()});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"){markLive(false);try{localStorage.removeItem("ocheEngineLoading")}catch(e){}}else if(eng.on)markLive(true)});
 const LOAD_KEY="ocheEngineLoading";
+const STEPS={tap:"mic tapped",audio:"sound started",askmic:"asking for the microphone",mic:"microphone on",script:"listener code loaded",model:"speech model loaded",listening:"listening"};
+function crumb(k){try{localStorage.setItem("ocheMicStep",k+"|"+Date.now())}catch(e){}}
+function lastCrumb(){try{const[k,t]=(localStorage.getItem("ocheMicStep")||"").split("|");return k?{k,step:STEPS[k]||k,ago:Math.round((Date.now()-+t)/1000)}:null}catch(e){return null}}
+function micReport(){const c=lastCrumb(),ios=(navigator.userAgent.match(/OS (\d+[_\d]*)/)||[])[1];return`Mic report: last step "${c?c.step:"none"}"${c?` (${c.ago<120?c.ago+" s":Math.round(c.ago/60)+" min"} ago)`:""} · iOS ${ios?ios.replace(/_/g,"."):"?"} · ${window.navigator.standalone?"Home Screen":"browser"} · ${(P.engine||"builtin")==="builtin"?"built-in":"dictation"} · ${APP_VER}`}
 (()=>{try{const wasLoading=localStorage.getItem(LOAD_KEY),wasLive=localStorage.getItem(LIVE_KEY);if(!wasLoading&&!wasLive)return;
-  localStorage.removeItem(LOAD_KEY);markLive(false);if((P.engine||"builtin")!=="builtin")return;
+  localStorage.removeItem(LOAD_KEY);markLive(false);if((P.engine||"builtin")!=="builtin")return;const lc=lastCrumb(),at=lc?` It got as far as: ${lc.step}.`:"";
   const n=(+localStorage.getItem("ocheEngineCrashes")||0)+1;localStorage.setItem("ocheEngineCrashes",String(n));
   if(n>=2){P.engine="dictation";localStorage.setItem("ocheEngineCrashes","0");save();
-    setTimeout(()=>{$("#engSel").value="dictation";result(`The phone closed the app ${wasLoading?"while starting":"while running"} the built-in listener twice (it needs a lot of memory), so the mic now uses iPhone dictation. Tap the mic to start. To try the built-in listener again: close other apps, then pick it under Players and voice.`,"err")},300)}
-  else setTimeout(()=>result(`The phone closed the app ${wasLoading?"while starting":"while running"} the built-in listener (low on memory). Your game is saved. Close other apps if you can, then tap the mic to try again.`,"err"),300)}catch(e){}})();
+    setTimeout(()=>{$("#engSel").value="dictation";result(`The phone closed the app ${wasLoading?"while starting":"while running"} the built-in listener twice (it needs a lot of memory), so the mic now uses iPhone dictation.${at} Tap the mic to start. To try the built-in listener again, tap Use built-in.`,"err")},300)}
+  else setTimeout(()=>result(`The phone closed the app ${wasLoading?"while starting":"while running"} the built-in listener (low on memory). Your game is saved. Tap the mic to try again.${at}`,"err"),300)}catch(e){}})();
 async function engineStart(){
   // everything that needs the tap happens first, before any waiting
-  const AC=window.AudioContext||window.webkitAudioContext;
-  if(!eng.ctx)eng.ctx=new AC();
+  const AC=window.AudioContext||window.webkitAudioContext;crumb("tap");
+  if(!eng.ctx)eng.ctx=(CL.ac&&CL.ac.state!=="closed")?CL.ac:new AC();CL.ac=eng.ctx;crumb("audio");
   const resumed=eng.ctx.resume().catch(()=>{});
   eng.on=true;engUI();keepAwake();
-  try{if(!eng.stream)eng.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}})}
+  crumb("askmic");try{if(!eng.stream)eng.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}})}
   catch(e){eng.on=false;engUI();result("The microphone is blocked. Allow it for Safari (aA menu → Website Settings → Microphone), then tap the mic.","err");return}
-  await resumed;
+  await resumed;crumb("mic");
   if(!eng.model){try{localStorage.setItem(LOAD_KEY,String(Date.now()))}catch(e){}CL.cache.clear();CL.bin=null;CL.idx=null;CL.p=null}   // make room: the caller reloads itself when next needed
   let model;try{model=await engineLoad()}catch(e){try{localStorage.removeItem(LOAD_KEY)}catch(_){}eng.on=false;dictationFallback();return}
-  try{localStorage.removeItem(LOAD_KEY)}catch(e){}
+  try{localStorage.removeItem(LOAD_KEY)}catch(e){}crumb("model");
   if(!eng.rec){
     eng.rec=new model.KaldiRecognizer(eng.ctx.sampleRate,JSON.stringify([...VOCAB,"[unk]"]));
     eng.rec.on("result",m=>onEngineText(m.result&&m.result.text));
@@ -1339,7 +1344,7 @@ async function engineStart(){
     node.connect(eng.ctx.destination);eng.node=node;
   }
   if(!eng.src&&eng.stream){eng.src=eng.ctx.createMediaStreamSource(eng.stream);eng.src.connect(eng.node)}
-  markLive(true);engUI();result("Listening. Just say your darts, like \"twenty, twenty, twenty\".","ok");
+  crumb("listening");markLive(true);engUI();result("Listening. Just say your darts, like \"twenty, twenty, twenty\".","ok");
   setTimeout(()=>{if(eng.on)try{localStorage.setItem("ocheEngineCrashes","0")}catch(e){}},120000);   // two calm minutes: not crashing
 }
 function engineStop(){eng.on=false;markLive(false);$("#lvl").style.width="0";clearTimeout(micBackT);{const k=P.micPause;P.micPause=true;micLetGo();P.micPause=k}try{eng.ctx&&eng.ctx.suspend()}catch(e){}engUI();result("Mic off. Tap it to start listening again.","ok")}
@@ -2266,11 +2271,14 @@ function shareNote(t){$("#shareMsg").textContent=t}
 async function copyShare(){try{await navigator.clipboard.writeText(SHARE_URL);shareNote("Link copied. Paste it into a message to send it.")}catch(e){shareNote("Copy this link: "+SHARE_URL)}}
 $("#shareBtn").onclick=async()=>{if(navigator.share){try{await navigator.share({title:"Oche Caller",text:SHARE_TXT,url:SHARE_URL})}catch(e){}}else copyShare()};
 $("#shareCopy").onclick=copyShare;
+function showMicRep(){$("#micRep").textContent=micReport()}
+$("#micRepCopy").onclick=async()=>{showMicRep();try{await navigator.clipboard.writeText(micReport());$("#micRepCopy").textContent="Copied"}catch(e){}};
+document.querySelectorAll("details").forEach(d=>{if(d.querySelector("#micRep"))d.addEventListener("toggle",showMicRep)});
 function loadQr(){return window.qrcode?Promise.resolve():new Promise((ok,no)=>{const sc=document.createElement("script");sc.src="vendor/qrcode.js";sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)})}
 $("#shareQrBtn").onclick=async()=>{const box=$("#shareQr");if(!box.hidden){box.hidden=true;$("#shareQrBtn").textContent="Show QR code";return}
   try{await loadQr();const q=window.qrcode(0,"M");q.addData(SHARE_URL);q.make();box.innerHTML=q.createSvgTag({cellSize:4,margin:0,scalable:true});box.hidden=false;$("#shareQrBtn").textContent="Hide QR code";shareNote("Get them to point their phone camera at this, then tap the link.")}
   catch(e){shareNote("Couldn't make the QR code. Use Share link instead.")}};
-const APP_VER="1 Jan 2027 · listener clean-up";
+const APP_VER="1 Jan 2027 · one audio channel";
 $("#appVer").textContent=`Version: ${APP_VER}`;
 // when a newer version has been fetched in the background, offer it straight away
 // only when an update replaces an older version (not the very first install), and never mid-game

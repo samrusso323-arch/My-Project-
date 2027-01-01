@@ -1294,12 +1294,16 @@ function onEngineText(t){
 // If the page comes back with the mark still set, it died while listening (on iPhone: out of memory).
 const LIVE_KEY="ocheEngineLive";
 const markLive=on=>{try{on?localStorage.setItem(LIVE_KEY,String(Date.now())):localStorage.removeItem(LIVE_KEY)}catch(e){}};
-addEventListener("pagehide",()=>markLive(false));
+addEventListener("pagehide",()=>{markLive(false);try{localStorage.removeItem("ocheEngineLoading")}catch(e){}});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")CL.cache.clear()});
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")markLive(false);else if(eng.on)markLive(true)});
-(()=>{try{if(!localStorage.getItem(LIVE_KEY))return;markLive(false);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"){markLive(false);try{localStorage.removeItem("ocheEngineLoading")}catch(e){}}else if(eng.on)markLive(true)});
+const LOAD_KEY="ocheEngineLoading";
+(()=>{try{const wasLoading=localStorage.getItem(LOAD_KEY),wasLive=localStorage.getItem(LIVE_KEY);if(!wasLoading&&!wasLive)return;
+  localStorage.removeItem(LOAD_KEY);markLive(false);if((P.engine||"builtin")!=="builtin")return;
   const n=(+localStorage.getItem("ocheEngineCrashes")||0)+1;localStorage.setItem("ocheEngineCrashes",String(n));
-  if((P.engine||"builtin")==="builtin")setTimeout(()=>result("The app restarted while the mic was on. Tap the mic to carry on listening. Your game is saved.","err"),300)}catch(e){}})();
+  if(n>=2){P.engine="dictation";localStorage.setItem("ocheEngineCrashes","0");save();
+    setTimeout(()=>{$("#engSel").value="dictation";result(`The phone closed the app ${wasLoading?"while starting":"while running"} the built-in listener twice (it needs a lot of memory), so the mic now uses iPhone dictation. Tap the mic to start. To try the built-in listener again: close other apps, then pick it under Players and voice.`,"err")},300)}
+  else setTimeout(()=>result(`The phone closed the app ${wasLoading?"while starting":"while running"} the built-in listener (low on memory). Your game is saved. Close other apps if you can, then tap the mic to try again.`,"err"),300)}catch(e){}})();
 async function engineStart(){
   // everything that needs the tap happens first, before any waiting
   const AC=window.AudioContext||window.webkitAudioContext;
@@ -1309,7 +1313,9 @@ async function engineStart(){
   try{if(!eng.stream)eng.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}})}
   catch(e){eng.on=false;engUI();result("The microphone is blocked. Allow it for Safari (aA menu → Website Settings → Microphone), then tap the mic.","err");return}
   await resumed;
-  let model;try{model=await engineLoad()}catch(e){eng.on=false;dictationFallback();return}
+  if(!eng.model){try{localStorage.setItem(LOAD_KEY,String(Date.now()))}catch(e){}CL.cache.clear();CL.bin=null;CL.idx=null;CL.p=null}   // make room: the caller reloads itself when next needed
+  let model;try{model=await engineLoad()}catch(e){try{localStorage.removeItem(LOAD_KEY)}catch(_){}eng.on=false;dictationFallback();return}
+  try{localStorage.removeItem(LOAD_KEY)}catch(e){}
   if(!eng.rec){
     eng.rec=new model.KaldiRecognizer(eng.ctx.sampleRate,JSON.stringify([...VOCAB,"[unk]"]));
     eng.rec.on("result",m=>onEngineText(m.result&&m.result.text));
@@ -1353,7 +1359,7 @@ $("#micBtn").onclick=()=>{
   if(eng.on)engineStop();else engineStart();
 };
 $("#engSel").value=P.engine||"builtin";
-$("#engSel").onchange=e=>{P.engine=e.target.value;P.engineChosen=true;save();
+$("#engSel").onchange=e=>{P.engine=e.target.value;P.engineChosen=true;try{localStorage.setItem("ocheEngineCrashes","0")}catch(_){}save();
   if(P.engine==="dictation"){if(eng.on)engineStop();micUI()}else{want=false;sessionId++;try{rec&&rec.abort()}catch(_){}live=false;cacheModel().catch(()=>{});engUI()}};
 // fetch the listener in the background straight away, so it's ready by the first tap
 setTimeout(()=>{if(useEngine())cacheModel().then(()=>engUI()).catch(()=>{})},800);
@@ -2252,7 +2258,7 @@ function loadQr(){return window.qrcode?Promise.resolve():new Promise((ok,no)=>{c
 $("#shareQrBtn").onclick=async()=>{const box=$("#shareQr");if(!box.hidden){box.hidden=true;$("#shareQrBtn").textContent="Show QR code";return}
   try{await loadQr();const q=window.qrcode(0,"M");q.addData(SHARE_URL);q.make();box.innerHTML=q.createSvgTag({cellSize:4,margin:0,scalable:true});box.hidden=false;$("#shareQrBtn").textContent="Hide QR code";shareNote("Get them to point their phone camera at this, then tap the link.")}
   catch(e){shareNote("Couldn't make the QR code. Use Share link instead.")}};
-const APP_VER="30 Dec 2026 · mic and restart fix";
+const APP_VER="1 Jan 2027 · mic crash fix";
 $("#appVer").textContent=`Version: ${APP_VER}`;
 // when a newer version has been fetched in the background, offer it straight away
 // only when an update replaces an older version (not the very first install), and never mid-game
